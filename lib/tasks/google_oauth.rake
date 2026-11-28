@@ -11,13 +11,18 @@ namespace :google do
       'https://www.googleapis.com/auth/spreadsheets'
     ]
 
-    client_id = Rails.application.credentials.google_oauth[:client_id]
-    client_secret = Rails.application.credentials.google_oauth[:client_secret]
+    client_id = ENV['GOOGLE_OAUTH_CLIENT_ID'].presence || Rails.application.credentials.dig(:google_oauth, :client_id)
+    client_secret = ENV['GOOGLE_OAUTH_CLIENT_SECRET'].presence || Rails.application.credentials.dig(:google_oauth, :client_secret)
 
+    if client_id.blank? || client_secret.blank?
+      abort "❌ Set GOOGLE_OAUTH_CLIENT_ID and GOOGLE_OAUTH_CLIENT_SECRET in .env first."
+    end
+
+    # No token store: the refresh token is saved only to .env
     authorizer = Google::Auth::UserAuthorizer.new(
       Google::Auth::ClientId.new(client_id, client_secret),
       SCOPES,
-      Google::Auth::Stores::FileTokenStore.new(file: Rails.root.join('tmp', 'google_tokens.yaml'))
+      nil
     )
 
     user_id = 'default'
@@ -36,6 +41,7 @@ namespace :google do
     # Start a local server to capture the OAuth callback
     code = nil
     server = WEBrick::HTTPServer.new(
+      BindAddress: 'localhost',
       Port: 8080,
       Logger: WEBrick::Log.new(File::NULL),
       AccessLog: []
@@ -56,18 +62,20 @@ namespace :google do
       exit 1
     end
 
-    credentials = authorizer.get_and_store_credentials_from_code(
+    credentials = authorizer.get_credentials_from_code(
       user_id: user_id,
       code: code,
       base_url: REDIRECT_URI
     )
 
+    if credentials.refresh_token.blank?
+      abort "❌ Google did not return a refresh token. Run the command again."
+    end
+
+    save_to_env_file('GOOGLE_OAUTH_REFRESH_TOKEN', credentials.refresh_token)
+
     puts "\n✅ Authorization successful!"
-    puts "Updating Rails credentials with refresh token..."
-
-    update_credentials_with_token(credentials.refresh_token)
-
-    puts "✅ Done! Google Drive and Sheets are now configured."
+    puts "✅ Saved GOOGLE_OAUTH_REFRESH_TOKEN to .env. Restart the server and bin/jobs to load it."
   end
 
   desc "Setup Google Sheet headers"
@@ -148,21 +156,14 @@ namespace :google do
     authorizer.get_credentials('default')
   end
 
-  def update_credentials_with_token(refresh_token)
-    content = <<~YAML
-      secret_key_base: #{Rails.application.credentials.secret_key_base}
-      anthropic_api_key: #{Rails.application.credentials.anthropic_api_key}
-      google_oauth:
-        client_id: #{Rails.application.credentials.google_oauth[:client_id]}
-        client_secret: #{Rails.application.credentials.google_oauth[:client_secret]}
-        project_id: #{Rails.application.credentials.google_oauth[:project_id]}
-        refresh_token: #{refresh_token}
-      google_drive_folder_id: #{Rails.application.credentials.google_drive_folder_id}
-      google_sheet_id: #{Rails.application.credentials.google_sheet_id}
-    YAML
+  # Adds or replaces one KEY=value line, leaving all other lines unchanged
+  def save_to_env_file(key, value, path = Rails.root.join('.env'))
+    lines = File.exist?(path) ? File.readlines(path) : []
+    lines.reject! { |line| line.match?(/\A\s*(export\s+)?#{Regexp.escape(key)}\s*=/) }
+    lines[-1] = "#{lines.last.chomp}\n" if lines.any?
+    lines << "#{key}=#{value}\n"
 
-    File.write('/tmp/creds_with_token.yml', content)
-    system("cat /tmp/creds_with_token.yml | EDITOR='tee' bin/rails credentials:edit > /dev/null 2>&1")
-    File.delete('/tmp/creds_with_token.yml')
+    File.write(path, lines.join, perm: 0o600)
+    File.chmod(0o600, path)
   end
 end

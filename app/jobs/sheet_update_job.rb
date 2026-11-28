@@ -88,7 +88,7 @@ class SheetUpdateJob < ApplicationJob
   def get_google_credentials
     client_id = ENV['GOOGLE_OAUTH_CLIENT_ID'] || Rails.application.credentials.dig(:google_oauth, :client_id)
     client_secret = ENV['GOOGLE_OAUTH_CLIENT_SECRET'] || Rails.application.credentials.dig(:google_oauth, :client_secret)
-    refresh_token = Rails.application.credentials.dig(:google_oauth, :refresh_token)
+    refresh_token = ENV['GOOGLE_OAUTH_REFRESH_TOKEN'].presence || Rails.application.credentials.dig(:google_oauth, :refresh_token)
 
     if refresh_token.nil?
       raise "No Google OAuth refresh token found. Run: bin/rails google:authorize"
