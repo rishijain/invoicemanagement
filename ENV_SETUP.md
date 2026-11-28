@@ -81,17 +81,9 @@ heroku config:set GOOGLE_OAUTH_CLIENT_SECRET=your-client-secret
 
 Add to your `.env` file in the deployment directory or pass via `-e` flags.
 
-## Fallback to Rails Credentials
+## Google Sign-in
 
-If environment variables are not set, the app will fall back to Rails encrypted credentials:
-
-```bash
-EDITOR="nano" bin/rails credentials:edit
-```
-
-Priority order:
-1. Environment variables (`.env` file or system ENV)
-2. Rails encrypted credentials (`config/credentials.yml.enc`)
+After adding the OAuth client ID and secret to `.env`, run `bin/rails google:authorize`. It saves `GOOGLE_OAUTH_REFRESH_TOKEN` to `.env`. For production, set that token on the server too. Rails encrypted credentials are not used.
 
 ## How to Get These Values
 
@@ -129,10 +121,10 @@ Priority order:
 
 ## Verification
 
-Check if environment variables are loaded:
+Check that a variable is loaded without displaying it:
 
 ```bash
-bin/rails runner "puts ENV['GOOGLE_DRIVE_FOLDER_ID']"
+bin/rails runner "puts ENV['GOOGLE_DRIVE_FOLDER_ID'].present?"
 ```
 
-Should output your folder ID (not blank).
+Should output `true`.

@@ -39,7 +39,7 @@ class DriveUploadJob < ApplicationJob
     service.authorization = get_google_credentials
 
     # Prepare file metadata
-    folder_id = ENV['GOOGLE_DRIVE_FOLDER_ID'] || Rails.application.credentials.google_drive_folder_id
+    folder_id = ENV.fetch('GOOGLE_DRIVE_FOLDER_ID')
     vendor_name = invoice.extracted_data['particulars'] || 'Unknown'
     date = invoice.extracted_data['date'] || Time.current.strftime('%Y-%m-%d')
 
@@ -71,9 +71,9 @@ class DriveUploadJob < ApplicationJob
   end
 
   def get_google_credentials
-    client_id = ENV['GOOGLE_OAUTH_CLIENT_ID'] || Rails.application.credentials.dig(:google_oauth, :client_id)
-    client_secret = ENV['GOOGLE_OAUTH_CLIENT_SECRET'] || Rails.application.credentials.dig(:google_oauth, :client_secret)
-    refresh_token = ENV['GOOGLE_OAUTH_REFRESH_TOKEN'].presence || Rails.application.credentials.dig(:google_oauth, :refresh_token)
+    client_id = ENV.fetch('GOOGLE_OAUTH_CLIENT_ID')
+    client_secret = ENV.fetch('GOOGLE_OAUTH_CLIENT_SECRET')
+    refresh_token = ENV['GOOGLE_OAUTH_REFRESH_TOKEN'].presence
 
     if refresh_token.nil?
       raise "No Google OAuth refresh token found. Run: bin/rails google:authorize"

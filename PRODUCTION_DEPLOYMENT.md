@@ -296,7 +296,7 @@ RAILS_ENV=production bundle exec puma -C config/puma.rb
 # Test database connection
 RAILS_ENV=production rails runner "puts ActiveRecord::Base.connection.execute('SELECT 1').first"
 
-# Check .env file has correct DATABASE_URL or credentials
+# Check .env file has the correct DATABASE_URL
 cat .env | grep -E "DATABASE|DB_"
 ```
 

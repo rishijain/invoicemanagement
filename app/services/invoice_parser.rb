@@ -11,7 +11,7 @@ class InvoiceParser
 
     # Initialize Anthropic client
     client = Anthropic::Client.new(
-      api_key: ENV['ANTHROPIC_API_KEY'] || Rails.application.credentials.anthropic_api_key
+      api_key: ENV.fetch('ANTHROPIC_API_KEY')
     )
 
     # Get image data and convert HEIC to JPEG if needed

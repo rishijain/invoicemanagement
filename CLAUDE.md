@@ -8,6 +8,7 @@
 1. **Parsing is SYNCHRONOUS** - No ImageParsingJob! Parsing happens in the controller via `InvoiceParser` service
 2. **User reviews data BEFORE upload** - Show page displays editable form, background jobs run ONLY after user clicks Save
 3. **OAuth not Service Account** - Uses Google OAuth2 with refresh token (authorize locally, copy to production)
+   - **All secrets come from environment variables (`.env`)** - Rails encrypted credentials are not used
 4. **No manual_date field** - Was removed, AI extracts all dates
 5. **Business rules are hardcoded** - type="debit", mode_of_transaction defaults, classification based on invoice_type
 6. **Force push recovery** - Use `git reset --hard origin/main` if divergent branches after force push
@@ -207,7 +208,6 @@ app/
         └── thank_you.html.erb    # Legacy success page (not used)
 
 config/
-├── credentials.yml.enc           # Encrypted: anthropic_api_key, google_oauth
 ├── database.yml                  # PostgreSQL + Solid Queue config
 ├── storage.yml                   # Active Storage config
 └── routes.rb                     # Root: invoices#new
@@ -276,57 +276,29 @@ bin/jobs                      # Terminal 2: Solid Queue worker
 
 ### Configuration
 
-**1. Anthropic API Key:**
-```bash
-# Edit encrypted credentials
-EDITOR="nano" bin/rails credentials:edit
-
-# Add:
-anthropic_api_key: sk-ant-api03-YOUR-KEY-HERE
-```
-
-**2. Google OAuth Setup (Required):**
-
-Create OAuth credentials in Google Cloud Console:
-1. Go to Google Cloud Console → APIs & Services → Credentials
-2. Create OAuth 2.0 Client ID (Application type: Web application)
-3. Add redirect URI: `urn:ietf:wg:oauth:2.0:oob`
-4. Enable Google Drive API and Google Sheets API
-
-Run authorization locally:
-```bash
-bin/rails google:authorize
-```
-
-This will:
-- Open browser for authorization
-- Save refresh token to Rails credentials automatically
-
-**3. Add Google IDs to credentials:**
-```bash
-EDITOR="nano" bin/rails credentials:edit
-
-# Add full structure:
-google_oauth:
-  client_id: YOUR_CLIENT_ID.apps.googleusercontent.com
-  client_secret: YOUR_CLIENT_SECRET
-  project_id: YOUR_PROJECT_ID
-  refresh_token: YOUR_REFRESH_TOKEN  # Auto-saved by google:authorize
-google_drive_folder_id: YOUR_FOLDER_ID
-google_sheet_id: YOUR_SHEET_ID
-```
-
-**4. Copy credentials to production:**
-
-After running `bin/rails google:authorize` locally, copy the entire `google_oauth` section (including refresh_token) to production credentials:
+All settings are environment variables. Locally, put them in `.env` in the project root (ignored by Git). See `ENV_SETUP.md` for where to find each value.
 
 ```bash
-# On production server
-EDITOR="nano" bin/rails credentials:edit --environment production
-# Paste the google_oauth section
+ANTHROPIC_API_KEY=
+GOOGLE_OAUTH_CLIENT_ID=
+GOOGLE_OAUTH_CLIENT_SECRET=
+GOOGLE_OAUTH_REFRESH_TOKEN=   # saved by google:authorize
+GOOGLE_DRIVE_FOLDER_ID=
+GOOGLE_SHEET_ID=
 ```
 
-**Important:** The refresh token works indefinitely, so you only need to authorize once locally and copy to production.
+Do not copy all of `.env.example` for local use: leave out `RAILS_ENV`, `DATABASE_URL` and `SECRET_KEY_BASE`.
+
+**Google OAuth:**
+1. In Google Cloud Console, enable the Google Drive API and Google Sheets API
+2. Create an OAuth client (Desktop app)
+3. Add the client ID and secret to `.env`
+4. Run `bin/rails google:authorize` on a machine with a browser. It saves the refresh token to `.env`
+5. Restart the server and `bin/jobs`
+
+If the OAuth app is External and in Testing status, refresh tokens expire after 7 days.
+
+**Production:** set the same variables on the server, plus `SECRET_KEY_BASE`. Keep a copy in a password manager.
 
 ---
 
@@ -390,19 +362,19 @@ else
 ### Google Drive API ✅ IMPLEMENTED
 
 **Implementation (DriveUploadJob):**
-- Uses OAuth2 User Refresh Token (stored in Rails credentials)
+- Uses OAuth2 User Refresh Token (from `GOOGLE_OAUTH_REFRESH_TOKEN`)
 - No `tmp/google_tokens.yaml` file needed
-- Uploads to specific folder (configured in credentials)
+- Uploads to specific folder (`GOOGLE_DRIVE_FOLDER_ID`)
 - Filename format: `"YYYY-MM-DD - Vendor Name - Invoice ID.jpg"`
 - Returns `web_view_link` for accessing file
 
 **Authentication:**
 ```ruby
 credentials = Google::Auth::UserRefreshCredentials.new(
-  client_id: Rails.application.credentials.dig(:google_oauth, :client_id),
-  client_secret: Rails.application.credentials.dig(:google_oauth, :client_secret),
+  client_id: ENV.fetch('GOOGLE_OAUTH_CLIENT_ID'),
+  client_secret: ENV.fetch('GOOGLE_OAUTH_CLIENT_SECRET'),
   scope: ['https://www.googleapis.com/auth/drive.file'],
-  refresh_token: Rails.application.credentials.dig(:google_oauth, :refresh_token)
+  refresh_token: ENV['GOOGLE_OAUTH_REFRESH_TOKEN']
 )
 ```
 
@@ -644,7 +616,7 @@ invoice.error_message  # => nil if successful
 **Solutions:**
 1. **404 (model not found):** Check model name and account access
 2. **400 (credit balance):** Add credits at console.anthropic.com
-3. **401 (unauthorized):** Verify API key in credentials
+3. **401 (unauthorized):** Verify `ANTHROPIC_API_KEY`
 4. **Invalid format:** Check image type (HEIC gets converted automatically)
 
 ### Database Issues
@@ -661,32 +633,13 @@ bin/rails db:schema:load:queue
 **Problem:** `invalid_grant` or "Token has been expired or revoked"
 
 **Solutions:**
-1. **Re-authorize locally:**
-   ```bash
-   rm tmp/google_tokens.yaml  # Delete old token
-   bin/rails google:authorize  # Get new refresh token
-   ```
-
-2. **Copy refresh token to production:**
-   ```bash
-   # Get token from local credentials
-   bin/rails runner "puts Rails.application.credentials.dig(:google_oauth, :refresh_token)"
-
-   # On production, edit credentials and paste the token
-   EDITOR="nano" bin/rails credentials:edit --environment production
-   ```
-
-3. **Check credentials structure:**
-   ```yaml
-   google_oauth:
-     client_id: ...
-     client_secret: ...
-     refresh_token: ...  # Must be present!
-   ```
+1. Run `bin/rails google:authorize` locally to save a new refresh token to `.env`
+2. Update `GOOGLE_OAUTH_REFRESH_TOKEN` on the production server
+3. Restart the server and job workers
 
 **Problem:** Production can't authorize (no browser)
 
-**Solution:** Always authorize locally and copy the entire `google_oauth` section to production credentials. Never try to run `bin/rails google:authorize` on production.
+**Solution:** Authorize locally, then set the new refresh token on the production server.
 
 ### Force Push Issues
 
@@ -740,42 +693,11 @@ bin/rails runner "
 
 ### Secrets Management
 
-**Stored in Rails Encrypted Credentials:**
-```yaml
-anthropic_api_key: sk-ant-api03-...
-
-google_oauth:
-  client_id: XXX.apps.googleusercontent.com
-  client_secret: GOCSPX-...
-  project_id: invoicemanagement-XXX
-  refresh_token: 1//0g...  # Never expires
-
-google_drive_folder_id: 1ABC...
-google_sheet_id: 1XYZ...
-```
-
-**Master key:** `config/master.key` (NOT in git, required to decrypt)
-
-**Edit Credentials:**
-```bash
-# Development
-EDITOR="nano" bin/rails credentials:edit
-
-# Production
-EDITOR="nano" bin/rails credentials:edit --environment production
-```
-
-**Authorization:**
-- Run `bin/rails google:authorize` once locally
-- Refresh token is saved to credentials automatically
-- Copy entire `google_oauth` section to production credentials
-- No need to authorize on production server (can't open browser there)
+Secrets are environment variables, loaded from `.env` by `dotenv-rails`. See [Configuration](#configuration). Never commit or print their values.
 
 ### .gitignore Protection
 
 **Never commit:**
-- `config/master.key` ⚠️
-- `config/credentials/production.key` ⚠️
 - `config/*.key` ⚠️
 - `.env*` ⚠️
 - `storage/*` (uploaded images)
@@ -783,9 +705,8 @@ EDITOR="nano" bin/rails credentials:edit --environment production
 - `log/*`
 
 **Safe to commit:**
-- `config/credentials.yml.enc` ✅ (encrypted)
-- `config/credentials/production.yml.enc` ✅ (encrypted)
-- All code files (use `Rails.application.credentials`)
+- `.env.example` ✅ (placeholders only)
+- All code files (read secrets from `ENV`)
 
 ---
 
@@ -819,16 +740,7 @@ EDITOR="nano" bin/rails credentials:edit --environment production
 
 ## Environment Variables
 
-**Current Setup:** Using Rails encrypted credentials
-
-**Alternative:** Create `.env` file (for local dev)
-```bash
-ANTHROPIC_API_KEY=sk-ant-api03-...
-GOOGLE_DRIVE_FOLDER_ID=...
-GOOGLE_SHEET_ID=...
-```
-
-Then add to Gemfile: `gem 'dotenv-rails'`
+All settings are environment variables. See [Configuration](#configuration).
 
 ---
 
@@ -836,7 +748,7 @@ Then add to Gemfile: `gem 'dotenv-rails'`
 
 ### Production Checklist
 
-- [ ] Add production database password to credentials
+- [ ] Set the production database password as an environment variable
 - [ ] Configure production Active Storage (S3, GCS, etc.)
 - [ ] Scale Solid Queue workers (multiple processes)
 - [ ] Set up monitoring/alerting for failed jobs
@@ -920,10 +832,10 @@ When making changes:
    git diff | grep -i "api_key\|password\|secret"
    ```
 
-2. **Use Rails credentials for secrets:**
+2. **Use environment variables for secrets:**
    ```ruby
    # Good
-   Rails.application.credentials.anthropic_api_key
+   ENV.fetch("ANTHROPIC_API_KEY")
 
    # Bad
    api_key = "sk-ant-api03-..."

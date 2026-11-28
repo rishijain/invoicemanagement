@@ -238,11 +238,8 @@ class DriveUploadJobTest < ActiveJob::TestCase
     assert_includes @invoice.error_message, "No Google OAuth credentials"
   end
 
-  # Test folder ID from credentials
-  test "should use folder ID from credentials" do
-    # Mock credentials to return a specific folder ID
-    Rails.application.credentials.stubs(:google_drive_folder_id).returns('test_folder_id_123')
-
+  # Test folder ID from the environment
+  test "should use folder ID from environment" do
     mock_service = mock('drive_service')
     mock_credentials = mock('credentials')
     mock_uploaded_file = mock('uploaded_file')
@@ -257,7 +254,7 @@ class DriveUploadJobTest < ActiveJob::TestCase
     # Verify folder ID is passed to create_file
     mock_service.expects(:create_file)
       .with(
-        has_entry(:parents, ['test_folder_id_123']),
+        has_entry(:parents, [ENV.fetch('GOOGLE_DRIVE_FOLDER_ID')]),
         anything
       )
       .returns(mock_uploaded_file)

@@ -43,7 +43,7 @@ class SheetUpdateJob < ApplicationJob
     service = Google::Apis::SheetsV4::SheetsService.new
     service.authorization = get_google_credentials
 
-    sheet_id = ENV['GOOGLE_SHEET_ID'] || Rails.application.credentials.google_sheet_id
+    sheet_id = ENV.fetch('GOOGLE_SHEET_ID')
 
     # Prepare row data from extracted invoice data
     data = invoice.extracted_data
@@ -86,9 +86,9 @@ class SheetUpdateJob < ApplicationJob
   end
 
   def get_google_credentials
-    client_id = ENV['GOOGLE_OAUTH_CLIENT_ID'] || Rails.application.credentials.dig(:google_oauth, :client_id)
-    client_secret = ENV['GOOGLE_OAUTH_CLIENT_SECRET'] || Rails.application.credentials.dig(:google_oauth, :client_secret)
-    refresh_token = ENV['GOOGLE_OAUTH_REFRESH_TOKEN'].presence || Rails.application.credentials.dig(:google_oauth, :refresh_token)
+    client_id = ENV.fetch('GOOGLE_OAUTH_CLIENT_ID')
+    client_secret = ENV.fetch('GOOGLE_OAUTH_CLIENT_SECRET')
+    refresh_token = ENV['GOOGLE_OAUTH_REFRESH_TOKEN'].presence
 
     if refresh_token.nil?
       raise "No Google OAuth refresh token found. Run: bin/rails google:authorize"

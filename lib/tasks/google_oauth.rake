@@ -1,5 +1,4 @@
 require 'googleauth'
-require 'googleauth/stores/file_token_store'
 require 'webrick'
 
 namespace :google do
@@ -11,8 +10,8 @@ namespace :google do
       'https://www.googleapis.com/auth/spreadsheets'
     ]
 
-    client_id = ENV['GOOGLE_OAUTH_CLIENT_ID'].presence || Rails.application.credentials.dig(:google_oauth, :client_id)
-    client_secret = ENV['GOOGLE_OAUTH_CLIENT_SECRET'].presence || Rails.application.credentials.dig(:google_oauth, :client_secret)
+    client_id = ENV['GOOGLE_OAUTH_CLIENT_ID']
+    client_secret = ENV['GOOGLE_OAUTH_CLIENT_SECRET']
 
     if client_id.blank? || client_secret.blank?
       abort "❌ Set GOOGLE_OAUTH_CLIENT_ID and GOOGLE_OAUTH_CLIENT_SECRET in .env first."
@@ -88,13 +87,13 @@ namespace :google do
       service = Google::Apis::SheetsV4::SheetsService.new
       service.authorization = get_google_credentials
 
-      sheet_id = Rails.application.credentials.google_sheet_id
+      sheet_id = ENV.fetch('GOOGLE_SHEET_ID')
 
       headers = [
-        ['Date', 'Vendor', 'Invoice Number', 'Total Amount', 'Tax Amount', 'Currency', 'Drive Link', 'Processed At']
+        ['Date', 'Particulars', 'Type', 'Classification', 'Description', 'Amount (INR)', 'Amount (USD)', 'Mode of Transaction', 'Receipt URL']
       ]
 
-      range = 'Sheet1!A1:H1'
+      range = 'Sheet1!A1:I1'
       value_range = Google::Apis::SheetsV4::ValueRange.new(values: headers)
 
       service.update_spreadsheet_value(
@@ -136,24 +135,21 @@ namespace :google do
   private
 
   def get_google_credentials
-    client_id = Rails.application.credentials.google_oauth[:client_id]
-    client_secret = Rails.application.credentials.google_oauth[:client_secret]
-    refresh_token = Rails.application.credentials.google_oauth[:refresh_token]
+    refresh_token = ENV['GOOGLE_OAUTH_REFRESH_TOKEN'].presence
 
     if refresh_token.nil?
       raise "No refresh token found. Run: bin/rails google:authorize"
     end
 
-    authorizer = Google::Auth::UserAuthorizer.new(
-      Google::Auth::ClientId.new(client_id, client_secret),
-      [
+    Google::Auth::UserRefreshCredentials.new(
+      client_id: ENV.fetch('GOOGLE_OAUTH_CLIENT_ID'),
+      client_secret: ENV.fetch('GOOGLE_OAUTH_CLIENT_SECRET'),
+      scope: [
         'https://www.googleapis.com/auth/drive.file',
         'https://www.googleapis.com/auth/spreadsheets'
       ],
-      Google::Auth::Stores::FileTokenStore.new(file: Rails.root.join('tmp', 'google_tokens.yaml'))
+      refresh_token: refresh_token
     )
-
-    authorizer.get_credentials('default')
   end
 
   # Adds or replaces one KEY=value line, leaving all other lines unchanged

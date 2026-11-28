@@ -41,7 +41,7 @@ test:
     database: invoicemanager_test
     migrations_paths: db/queue_migrate
 
-# As with config/credentials.yml, you never want to store sensitive information,
+# As with any secret, you never want to store sensitive information,
 # like your database password, in your source code. If your source code is
 # ever seen by anyone, they now have access to your database.
 #
