@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Sets up a fresh Ubuntu 24.04 server to run this app at https://<server IP>,
+# Sets up a fresh Ubuntu 24.04 or 26.04 server to run this app at https://<server IP>,
 # behind Nginx with a username and password. Safe to run again.
 #
 # Run it on the server, from the cloned repo, as a non-root user with sudo:
@@ -33,7 +33,7 @@ check_server() {
   [[ "$(uname)" == Linux ]] || die "Run this on the Ubuntu server, not on your own computer."
   # shellcheck disable=SC1091
   . /etc/os-release
-  [[ "$ID" == ubuntu && "$VERSION_ID" == 24.04 ]] || die "This script is written for Ubuntu 24.04. Found: $PRETTY_NAME"
+  [[ "$ID" == ubuntu && "$VERSION_ID" =~ ^(24|26)\.04$ ]] || die "This script is written for Ubuntu 24.04 or 26.04. Found: $PRETTY_NAME"
   [[ $EUID -ne 0 ]] || die "Run this as a non-root user with sudo, such as 'deploy'. Don't use sudo to start it."
   [[ -t 0 ]] || die "Run this in an interactive terminal. It asks you questions."
   sudo -v || die "This user needs sudo access."
@@ -63,7 +63,7 @@ install_packages() {
   sudo apt-get install -y \
     build-essential git curl pkg-config \
     libssl-dev libreadline-dev zlib1g-dev libyaml-dev libffi-dev libgmp-dev \
-    postgresql postgresql-contrib libpq-dev \
+    postgresql libpq-dev \
     imagemagick libheif1 libheif-plugin-libde265 \
     nginx apache2-utils ufw snapd
 

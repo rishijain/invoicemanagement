@@ -481,7 +481,7 @@ bin/rails runner "
 
 Full guide: `PRODUCTION_DEPLOYMENT.md`.
 
-Production is an Ubuntu 24.04 server reached by IP address: Nginx (HTTPS and basic auth) → Puma on `127.0.0.1:3000`, plus `bin/jobs`, with PostgreSQL on the same machine. The app has no login of its own, so Puma must never be reachable directly.
+Production is an Ubuntu server (24.04 or 26.04) reached by IP address: Nginx (HTTPS and basic auth) → Puma on `127.0.0.1:3000`, plus `bin/jobs`, with PostgreSQL on the same machine. The app has no login of its own, so Puma must never be reachable directly.
 
 - **First setup:** `./script/setup_server` on the server, as a non-root user with sudo
 - **Updates:** `./deploy.sh` on the server. It pulls `main`, installs gems, runs `db:prepare`, restarts the `puma` and `solid-queue` services and checks they are running

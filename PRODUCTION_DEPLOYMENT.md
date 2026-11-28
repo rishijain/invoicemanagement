@@ -9,7 +9,7 @@ Browser ──HTTPS──▶ Nginx (password) ──▶ Puma on 127.0.0.1:3000 �
 
 ## Before you start
 
-- An **Ubuntu 24.04** server with at least 2 GB of RAM.
+- An **Ubuntu 24.04 or 26.04** server with at least 2 GB of RAM.
 - A **public IPv4 address that won't change**.
 - Ports **22, 80 and 443** open in your hosting provider's firewall. Port 80 must stay open for certificate renewal.
 - The six API settings listed in `ENV_SETUP.md`. For the refresh token, see [Google sign-in](#google-sign-in).
