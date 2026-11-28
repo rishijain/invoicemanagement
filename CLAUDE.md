@@ -21,7 +21,7 @@ A Rails 8 application that automatically processes invoice and receipt images us
 
 **Tech Stack:**
 - Rails 8.1.2
-- Ruby 3.3.6
+- Ruby 3.4.13
 - PostgreSQL 16
 - Solid Queue (background jobs)
 - Active Storage (file uploads)
@@ -243,7 +243,7 @@ deploy.sh                         # Deployment script for production
 ### Prerequisites
 
 ```bash
-# Ruby 3.3.6
+# Ruby 3.4.13
 ruby -v
 
 # PostgreSQL 16

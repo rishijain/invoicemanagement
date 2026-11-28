@@ -196,7 +196,7 @@ finish() {
 # ──────────────────────────────────────────────────────────────────────────
 
 # Local setup for this app on macOS. Safe to run again.
-RUBY_NEEDED="3.3.6"
+RUBY_NEEDED="3.4.13"
 RUBY_RUN=()   # command prefix that runs things with the right Ruby
 
 die() { warn "$1"; exit 1; }
