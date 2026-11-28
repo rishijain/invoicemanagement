@@ -41,45 +41,9 @@ This app uses environment variables to configure Google Drive, Google Sheets, an
 
 ## Production Setup
 
-### Option 1: Using .env file on server
+`script/setup_server` creates `.env` on the server. It asks for the six API settings and generates `SECRET_KEY_BASE`. See `PRODUCTION_DEPLOYMENT.md`.
 
-1. Create `.env.production` on your production server:
-   ```env
-   ANTHROPIC_API_KEY=sk-ant-api03-YOUR-PROD-KEY
-   GOOGLE_DRIVE_FOLDER_ID=your-prod-folder-id
-   GOOGLE_SHEET_ID=your-prod-sheet-id
-   GOOGLE_OAUTH_CLIENT_ID=your-client-id.apps.googleusercontent.com
-   GOOGLE_OAUTH_CLIENT_SECRET=your-client-secret
-   ```
-
-2. Set `RAILS_ENV=production` when starting the app
-
-### Option 2: Using system environment variables
-
-Set these directly in your production environment:
-
-```bash
-export ANTHROPIC_API_KEY="sk-ant-api03-YOUR-PROD-KEY"
-export GOOGLE_DRIVE_FOLDER_ID="your-prod-folder-id"
-export GOOGLE_SHEET_ID="your-prod-sheet-id"
-export GOOGLE_OAUTH_CLIENT_ID="your-client-id.apps.googleusercontent.com"
-export GOOGLE_OAUTH_CLIENT_SECRET="your-client-secret"
-```
-
-### Option 3: Platform-specific (Heroku, Fly.io, etc.)
-
-```bash
-# Heroku example
-heroku config:set ANTHROPIC_API_KEY=sk-ant-api03-YOUR-PROD-KEY
-heroku config:set GOOGLE_DRIVE_FOLDER_ID=your-prod-folder-id
-heroku config:set GOOGLE_SHEET_ID=your-prod-sheet-id
-heroku config:set GOOGLE_OAUTH_CLIENT_ID=your-client-id.apps.googleusercontent.com
-heroku config:set GOOGLE_OAUTH_CLIENT_SECRET=your-client-secret
-```
-
-### Option 4: Docker/Kamal
-
-Add to your `.env` file in the deployment directory or pass via `-e` flags.
+Do not add `DATABASE_URL` or `RAILS_ENV` to the server's `.env`. The database connects without a password, and the services set `RAILS_ENV`.
 
 ## Google Sign-in
 

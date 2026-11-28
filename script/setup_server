@@ -1,0 +1,388 @@
+#!/usr/bin/env bash
+#
+# Sets up a fresh Ubuntu 24.04 server to run this app at https://<server IP>,
+# behind Nginx with a username and password. Safe to run again.
+#
+# Run it on the server, from the cloned repo, as a non-root user with sudo:
+#   ./script/setup_server
+#
+# See PRODUCTION_DEPLOYMENT.md.
+
+set -euo pipefail
+
+ENV_FILE=".env"
+HTPASSWD_FILE="/etc/nginx/.htpasswd"
+ACME_ROOT="/var/www/certbot"
+CERT_NAME="invoicemanager"
+CERT_DIR="/etc/letsencrypt/live/$CERT_NAME"
+NGINX_SITE="/etc/nginx/sites-available/invoicemanager"
+NGINX_LINK="/etc/nginx/sites-enabled/invoicemanager"
+
+say()  { printf '  %s\n' "$1"; }
+die()  { printf '\nERROR: %s\n' "$1" >&2; exit 1; }
+step() { printf '\n==> %s\n' "$1"; }
+
+confirm() {
+  local reply=""
+  read -r -p "  $1 [y/N] " reply || true
+  [[ "$reply" =~ ^[Yy] ]]
+}
+
+check_server() {
+  step "Checking the server"
+  [[ "$(uname)" == Linux ]] || die "Run this on the Ubuntu server, not on your own computer."
+  # shellcheck disable=SC1091
+  . /etc/os-release
+  [[ "$ID" == ubuntu && "$VERSION_ID" == 24.04 ]] || die "This script is written for Ubuntu 24.04. Found: $PRETTY_NAME"
+  [[ $EUID -ne 0 ]] || die "Run this as a non-root user with sudo, such as 'deploy'. Don't use sudo to start it."
+  [[ -t 0 ]] || die "Run this in an interactive terminal. It asks you questions."
+  sudo -v || die "This user needs sudo access."
+  say "$PRETTY_NAME, user $USER"
+}
+
+ask_server_details() {
+  step "Server details"
+  local detected=""
+  detected=$(ip -4 route get 1.1.1.1 2>/dev/null | sed -nE 's/.* src ([0-9.]+).*/\1/p' || true)
+  [[ -n "$detected" ]] && say "This server's network address is $detected. Your public address may differ: check your hosting provider."
+  while true; do
+    read -r -p "  Public IPv4 address of this server: " SERVER_IP
+    [[ "$SERVER_IP" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] && break
+    say "That is not an IPv4 address."
+  done
+  while true; do
+    read -r -p "  Email for the Let's Encrypt account: " LE_EMAIL
+    [[ "$LE_EMAIL" == *@*.* ]] && break
+    say "That is not an email address."
+  done
+}
+
+install_packages() {
+  step "Installing system packages"
+  sudo apt-get update
+  sudo apt-get install -y \
+    build-essential git curl pkg-config \
+    libssl-dev libreadline-dev zlib1g-dev libyaml-dev libffi-dev libgmp-dev \
+    postgresql postgresql-contrib libpq-dev \
+    imagemagick libheif1 libheif-plugin-libde265 \
+    nginx apache2-utils ufw snapd
+
+  # Captured first: with pipefail, 'grep -q' on a live pipe can report a false failure
+  local formats
+  formats=$(identify -list format)
+  grep -qE 'HEIC.* r' <<<"$formats" || die "ImageMagick cannot read HEIC files."
+  say "HEIC support: yes"
+}
+
+setup_firewall() {
+  step "Setting up the firewall"
+  local ssh_ports port
+  ssh_ports=$(sudo sshd -T | awk '$1 == "port" {print $2}')
+  [[ -n "$ssh_ports" ]] || die "Could not find the SSH port. The firewall was not changed."
+  say "Allowing SSH on port(s): $(echo "$ssh_ports" | xargs), plus 80 and 443. Other incoming ports will be blocked."
+  confirm "Turn on the firewall with these rules?" || die "Stopped before changing the firewall."
+  for port in $ssh_ports; do sudo ufw allow "$port/tcp"; done
+  sudo ufw allow 80/tcp
+  sudo ufw allow 443/tcp
+  sudo ufw default deny incoming
+  sudo ufw --force enable
+}
+
+install_ruby() {
+  step "Installing Ruby (this can take several minutes)"
+  MISE="$HOME/.local/bin/mise"
+  if [[ ! -x "$MISE" ]]; then
+    curl -fsSL https://mise.run | sh
+  fi
+  "$MISE" trust mise.toml
+  "$MISE" install
+  local line='eval "$($HOME/.local/bin/mise activate bash)"'
+  grep -qxF -- "$line" "$HOME/.bashrc" || printf '\n%s\n' "$line" >> "$HOME/.bashrc"
+  "$MISE" exec -- ruby -v
+}
+
+install_gems() {
+  step "Installing gems"
+  local bundler_version
+  bundler_version=$(tail -n1 Gemfile.lock | tr -d '[:space:]')
+  "$MISE" exec -- gem list -i bundler -v "$bundler_version" >/dev/null 2>&1 ||
+    "$MISE" exec -- gem install bundler -v "$bundler_version"
+  "$MISE" exec -- bundle config set --local without 'development test'
+  "$MISE" exec -- bundle config set --local frozen true
+  "$MISE" exec -- bundle install
+}
+
+env_has() {
+  grep -qE "^$1=['\"]?[^'\"[:space:]]" "$ENV_FILE"
+}
+
+env_add() {
+  local tmp
+  tmp=$(mktemp)
+  grep -vE "^$1=" "$ENV_FILE" > "$tmp" || true
+  printf "%s='%s'\n" "$1" "$2" >> "$tmp"
+  cat "$tmp" > "$ENV_FILE"
+  rm -f "$tmp"
+}
+
+# Input is hidden for every value, so nothing secret shows on screen
+env_ask() {
+  local key="$1" prompt="$2" value=""
+  if env_has "$key"; then
+    say "$key: already saved"
+    return 0
+  fi
+  while true; do
+    read -r -s -p "  $prompt (input is hidden): " value
+    printf '\n'
+    value="${value//[[:space:]]/}"
+    [[ -n "$value" && "$value" != *\'* ]] && break
+    say "A value is required, without quote marks."
+  done
+  env_add "$key" "$value"
+}
+
+setup_env() {
+  step "App settings ($ENV_FILE)"
+  [[ -f "$ENV_FILE" ]] || (umask 077 && : > "$ENV_FILE")
+  chmod 600 "$ENV_FILE"
+
+  local forbidden
+  for forbidden in DATABASE_URL RAILS_ENV; do
+    ! grep -qE "^[[:space:]]*(export[[:space:]]+)?$forbidden=" "$ENV_FILE" ||
+      die "Remove the $forbidden line from $ENV_FILE, then run this again."
+  done
+
+  if env_has SECRET_KEY_BASE; then
+    say "SECRET_KEY_BASE: already saved"
+  else
+    env_add SECRET_KEY_BASE "$(openssl rand -hex 64)"
+    say "SECRET_KEY_BASE: generated"
+  fi
+
+  env_ask ANTHROPIC_API_KEY "Anthropic API key"
+  env_ask GOOGLE_OAUTH_CLIENT_ID "Google OAuth client ID"
+  env_ask GOOGLE_OAUTH_CLIENT_SECRET "Google OAuth client secret"
+  env_ask GOOGLE_OAUTH_REFRESH_TOKEN "Google refresh token (from 'bin/rails google:authorize' on your Mac)"
+  env_ask GOOGLE_DRIVE_FOLDER_ID "Google Drive folder ID (the ID only, not the web address)"
+  env_ask GOOGLE_SHEET_ID "Google Sheet ID (the ID only, not the web address)"
+}
+
+setup_database() {
+  step "Setting up the database"
+  sudo systemctl enable --now postgresql
+  # A database role with the same name as this user can connect without a password
+  if [[ "$(sudo -u postgres psql -tAc "SELECT 1 FROM pg_roles WHERE rolname = '$USER'")" != 1 ]]; then
+    sudo -u postgres createuser --createdb "$USER"
+  fi
+  RAILS_ENV=production "$MISE" exec -- bin/rails db:prepare
+  mkdir -p log tmp/pids storage
+}
+
+write_service() {
+  local name="$1" description="$2" command="$3"
+  sudo tee "/etc/systemd/system/$name.service" >/dev/null <<EOF
+[Unit]
+Description=$description
+After=network.target postgresql.service
+Wants=postgresql.service
+
+[Service]
+Type=simple
+User=$USER
+WorkingDirectory=$APP_DIR
+Environment=RAILS_ENV=production
+ExecStart=$MISE exec -- bundle exec $command
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+EOF
+}
+
+setup_services() {
+  step "Starting the app and the job worker"
+  write_service puma "Invoice Manager web server" "puma -C config/puma.rb"
+  write_service solid-queue "Invoice Manager background jobs" "bin/jobs"
+  sudo systemctl daemon-reload
+  sudo systemctl enable puma solid-queue
+  sudo systemctl restart puma solid-queue
+
+  local attempt
+  for attempt in $(seq 1 30); do
+    curl -fsS -o /dev/null http://127.0.0.1:3000/up 2>/dev/null && break
+    [[ $attempt -lt 30 ]] || die "The app did not start. See: sudo journalctl -u puma -n 50"
+    sleep 2
+  done
+  sleep 3
+  systemctl is-active --quiet solid-queue || die "The job worker is not running. See: sudo journalctl -u solid-queue -n 50"
+  say "App and job worker: running"
+}
+
+setup_login() {
+  step "Website username and password"
+  if sudo test -s "$HTPASSWD_FILE"; then
+    say "A login already exists. To change it, see PRODUCTION_DEPLOYMENT.md."
+  else
+    local username=""
+    while [[ ! "$username" =~ ^[A-Za-z0-9._-]+$ ]]; do
+      read -r -p "  Choose a username: " username
+    done
+    say "Choose a long, random password and save it in your password manager."
+    # htpasswd asks for the password itself, and stores only a bcrypt hash.
+    # It writes to a new file, so a failed attempt leaves no half-made login.
+    until sudo htpasswd -B -c "$HTPASSWD_FILE.new" "$username"; do
+      say "Try again."
+    done
+    sudo mv "$HTPASSWD_FILE.new" "$HTPASSWD_FILE"
+  fi
+  sudo chown root:www-data "$HTPASSWD_FILE"
+  sudo chmod 640 "$HTPASSWD_FILE"
+}
+
+# Port 80: answers certificate checks without a password, redirects everything else
+nginx_http_block() {
+  cat <<EOF
+server {
+  listen 80 default_server;
+  server_name _;
+
+  location ^~ /.well-known/acme-challenge/ {
+    root $ACME_ROOT;
+  }
+
+  location / {
+    return 301 https://$SERVER_IP\$request_uri;
+  }
+}
+EOF
+}
+
+# Port 443: the app. The password applies to every path.
+nginx_https_block() {
+  cat <<EOF
+# Slows down password guessing
+limit_req_zone \$binary_remote_addr zone=invoicemanager:10m rate=10r/s;
+
+server {
+  listen 443 ssl default_server;
+  server_name _;
+
+  ssl_certificate     $CERT_DIR/fullchain.pem;
+  ssl_certificate_key $CERT_DIR/privkey.pem;
+  ssl_protocols TLSv1.2 TLSv1.3;
+
+  auth_basic "Invoice Manager";
+  auth_basic_user_file $HTPASSWD_FILE;
+
+  limit_req zone=invoicemanager burst=30 nodelay;
+  limit_req_status 429;
+
+  client_max_body_size 25M;
+
+  location / {
+    proxy_pass http://127.0.0.1:3000;
+    proxy_set_header Host \$host;
+    proxy_set_header X-Real-IP \$remote_addr;
+    proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto https;
+    # The app has no use for the password, so don't pass it on
+    proxy_set_header Authorization "";
+    # Invoices are read while the upload request waits
+    proxy_read_timeout 180s;
+  }
+}
+EOF
+}
+
+reload_nginx() {
+  sudo ln -sfn "$NGINX_SITE" "$NGINX_LINK"
+  sudo rm -f /etc/nginx/sites-enabled/default
+  sudo nginx -t
+  sudo systemctl enable nginx
+  sudo systemctl reload-or-restart nginx
+}
+
+install_certbot() {
+  step "Installing Certbot"
+  if ! snap list certbot >/dev/null 2>&1; then
+    sudo snap install --classic certbot
+  else
+    sudo snap refresh certbot
+  fi
+  CERTBOT=/snap/bin/certbot
+  local version
+  version=$("$CERTBOT" --version | awk '{print $2}')
+  dpkg --compare-versions "$version" ge 5.4 || die "Certbot 5.4 or later is required. Found $version."
+  say "Certbot $version"
+}
+
+setup_https() {
+  step "Setting up Nginx and the HTTPS certificate"
+  sudo mkdir -p "$ACME_ROOT"
+
+  if ! sudo test -f "$CERT_DIR/fullchain.pem"; then
+    nginx_http_block | sudo tee "$NGINX_SITE" >/dev/null
+    reload_nginx
+  fi
+
+  local request=(certonly --non-interactive --agree-tos -m "$LE_EMAIL"
+    --cert-name "$CERT_NAME" --required-profile shortlived
+    --webroot --webroot-path "$ACME_ROOT" --ip-address "$SERVER_IP")
+
+  if ! sudo test -f "$CERT_DIR/fullchain.pem"; then
+    say "Test run first, so mistakes don't count against Let's Encrypt's limits."
+    sudo "$CERTBOT" "${request[@]}" --dry-run ||
+      die "The test certificate request failed. Check that $SERVER_IP is this server's public address and that port 80 is open, including in your hosting provider's firewall."
+  fi
+
+  # Keeps the existing certificate if it is still fresh. The deploy hook is saved
+  # and runs after every renewal, so Nginx loads the new certificate.
+  sudo "$CERTBOT" "${request[@]}" --keep-until-expiring --deploy-hook "systemctl reload nginx"
+
+  { nginx_http_block; nginx_https_block; } | sudo tee "$NGINX_SITE" >/dev/null
+  reload_nginx
+}
+
+check_renewal() {
+  step "Testing automatic renewal"
+  systemctl is-enabled --quiet snap.certbot.renew.timer || die "Certbot's renewal timer is not enabled."
+  sudo "$CERTBOT" renew --cert-name "$CERT_NAME" --dry-run || die "The renewal test failed. The certificate lasts about 6 days, so fix this now."
+  say "Renewal: working"
+}
+
+check_site() {
+  step "Checking the site"
+  local status
+  status=$(curl -sS -o /dev/null -w '%{http_code}' "https://$SERVER_IP/") ||
+    die "Could not reach https://$SERVER_IP/ from the server. Check that port 443 is open. Some providers also block a server from reaching its own public address, so try it from your own computer."
+  [[ "$status" == 401 ]] || die "Expected the site to ask for a password (401), but it returned $status."
+  say "The site asks for a password."
+}
+
+main() {
+  cd "$(dirname "${BASH_SOURCE[0]}")/.."
+  APP_DIR="$PWD"
+  [[ "$APP_DIR" != *[[:space:]]* ]] || die "The app folder path must not contain spaces."
+
+  check_server
+  ask_server_details
+  install_packages
+  setup_firewall
+  install_ruby
+  install_gems
+  setup_env
+  setup_database
+  setup_services
+  setup_login
+  install_certbot
+  setup_https
+  check_renewal
+  check_site
+
+  printf '\nDone. Open https://%s and sign in.\n' "$SERVER_IP"
+  printf 'Then upload a test invoice. See PRODUCTION_DEPLOYMENT.md for the full check.\n'
+}
+
+main "$@"; exit

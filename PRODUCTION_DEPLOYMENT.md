@@ -1,419 +1,169 @@
-# Production Deployment Guide
+# Production Deployment
 
-## Prerequisites
+The app runs at `https://<server IP>`, behind a username and password.
 
-- Ubuntu server with root access
-- Domain name pointed to server IP
-- Ruby 3.3.6 installed (via RVM)
-- PostgreSQL 16 installed
-- Git repository cloned
+```
+Browser ──HTTPS──▶ Nginx (password) ──▶ Puma on 127.0.0.1:3000 ──▶ PostgreSQL
+                                        bin/jobs ──▶ Google Drive and Sheets
+```
 
-## Automated Setup
+## Before you start
 
-Run the automated setup script:
+- An **Ubuntu 24.04** server with at least 2 GB of RAM.
+- A **public IPv4 address that won't change**.
+- Ports **22, 80 and 443** open in your hosting provider's firewall. Port 80 must stay open for certificate renewal.
+- The six API settings listed in `ENV_SETUP.md`. For the refresh token, see [Google sign-in](#google-sign-in).
+- The code you want to deploy pushed to `main`.
+
+## First-time setup
+
+### 1. Create a `deploy` user
+
+Log in to the server as `root`. These commands assume you log in with an SSH key.
 
 ```bash
-cd ~/projects/invoicemanagement
-bash setup_production_server.sh
+adduser deploy
+usermod -aG sudo deploy
+rsync --archive --chown=deploy:deploy ~/.ssh /home/deploy
 ```
 
-The script will:
-1. Install and configure Nginx
-2. Install Certbot (Let's Encrypt SSL)
-3. Create systemd services for Puma and Solid Queue
-4. Configure Puma for production
-5. Set up SSL certificate
-6. Start all services
+`adduser` asks for a password. `sudo` will ask for it later.
 
-## Manual Setup (If Script Fails)
+From your own computer, check that `ssh deploy@SERVER_IP` works. Keep the `root` session open until it does.
 
-### 1. Install Nginx
+### 2. Clone and run the setup script
+
+As `deploy`:
 
 ```bash
-sudo apt-get update
-sudo apt-get install -y nginx
+sudo apt-get update && sudo apt-get install -y git
+git clone https://github.com/rishijain/invoicemanagement.git
+cd invoicemanagement
+./script/setup_server
 ```
 
-### 2. Configure Environment
+The script asks for the server's public IP, an email for Let's Encrypt, the six API settings, and the website username and password. It then:
+
+- installs PostgreSQL, Nginx, ImageMagick (with HEIC support), Ruby and Certbot
+- turns on the firewall, allowing SSH, HTTP and HTTPS
+- creates `.env` and the databases
+- runs Puma and `bin/jobs` as the `puma` and `solid-queue` services, which restart after crashes and reboots
+- gets an HTTPS certificate for the IP address and tests renewal
+
+It is safe to run again. It keeps saved settings and the existing login. It rewrites the Nginx site and the two service files, so make lasting changes to those in the script.
+
+### 3. Turn off SSH password login (recommended)
+
+Only after `ssh deploy@SERVER_IP` works with your key:
 
 ```bash
-cd ~/projects/invoicemanagement
-
-# Generate secret key
-echo "SECRET_KEY_BASE=$(bundle exec rails secret)" >> .env
-echo "RAILS_ENV=production" >> .env
-
-# Edit .env with production values
-nano .env
+printf 'PasswordAuthentication no\nPermitRootLogin no\n' | sudo tee /etc/ssh/sshd_config.d/00-hardening.conf
+sudo sshd -t && sudo systemctl restart ssh
 ```
 
-### 3. Install Dependencies
+Keep your current session open and check a new login before closing it.
+
+### 4. Check that it works
+
+1. Open `https://SERVER_IP`. It should ask for the username and password.
+2. Upload an iPhone (HEIC) photo of an invoice.
+3. Review the data and click **Save & Upload**.
+4. Check that the image is in the Drive folder and a new row is in the sheet.
+5. Run `sudo reboot`, wait a minute, and open the site again.
+
+## Google sign-in
+
+The server has no browser, so sign in on your Mac:
+
+1. In Google Cloud Console, check the OAuth app's publishing status. If it is **External** and **Testing**, the login expires every 7 days. Change it to **In production** first. Google may show an "unverified app" warning or ask for more steps.
+2. On your Mac, run `bin/rails google:authorize`. It saves `GOOGLE_OAUTH_REFRESH_TOKEN` to your Mac's `.env`.
+3. Copy that value into the server's setup script when it asks, or into the server's `.env`.
+
+The client ID and secret on the server must be the same ones you used to sign in. Use a separate Drive folder and sheet for production. The sheet's tab must be named `Sheet1`.
+
+## Updating the app
+
+Push to `main`, then on the server:
 
 ```bash
-bundle install --deployment --without development test
+cd ~/invoicemanagement
+./deploy.sh
 ```
 
-### 4. Database Setup
+## Day-to-day
+
+### Status and logs
 
 ```bash
-RAILS_ENV=production rails db:create
-RAILS_ENV=production rails db:migrate
+systemctl status puma solid-queue nginx
+sudo journalctl -u puma -f          # web app
+sudo journalctl -u solid-queue -f   # background jobs
+sudo tail -f /var/log/nginx/error.log
 ```
 
-### 5. Precompile Assets
+### Change settings
+
+Edit `~/invoicemanagement/.env`, then run `sudo systemctl restart puma solid-queue`.
+
+### Rails console
 
 ```bash
-RAILS_ENV=production rails assets:precompile
+cd ~/invoicemanagement
+RAILS_ENV=production bin/rails console
 ```
 
-### 6. Create Puma Configuration
-
-Create `config/puma.rb`:
-
-```ruby
-max_threads_count = ENV.fetch("RAILS_MAX_THREADS") { 5 }
-min_threads_count = ENV.fetch("RAILS_MIN_THREADS") { max_threads_count }
-threads min_threads_count, max_threads_count
-
-port ENV.fetch("PORT") { 3000 }
-environment ENV.fetch("RAILS_ENV") { "production" }
-
-pidfile ENV.fetch("PIDFILE") { "tmp/pids/puma.pid" }
-bind "unix://#{Dir.pwd}/tmp/sockets/puma.sock"
-
-workers ENV.fetch("WEB_CONCURRENCY") { 2 }
-preload_app!
-
-plugin :tmp_restart
-```
-
-### 7. Create Systemd Service for Puma
-
-Create `/etc/systemd/system/puma.service`:
-
-```ini
-[Unit]
-Description=Puma HTTP Server
-After=network.target
-
-[Service]
-Type=simple
-User=root
-WorkingDirectory=/root/projects/invoicemanagement
-Environment=RAILS_ENV=production
-
-ExecStart=/usr/local/rvm/wrappers/ruby-3.3.6/bundle exec puma -C config/puma.rb
-Restart=always
-
-StandardOutput=append:/var/log/puma.log
-StandardError=append:/var/log/puma_error.log
-
-[Install]
-WantedBy=multi-user.target
-```
-
-### 8. Create Systemd Service for Solid Queue
-
-Create `/etc/systemd/system/solid-queue.service`:
-
-```ini
-[Unit]
-Description=Solid Queue Background Jobs
-After=network.target
-
-[Service]
-Type=simple
-User=root
-WorkingDirectory=/root/projects/invoicemanagement
-Environment=RAILS_ENV=production
-
-ExecStart=/usr/local/rvm/wrappers/ruby-3.3.6/bundle exec rails solid_queue:start
-Restart=always
-
-StandardOutput=append:/var/log/solid_queue.log
-StandardError=append:/var/log/solid_queue_error.log
-
-[Install]
-WantedBy=multi-user.target
-```
-
-### 9. Create Nginx Configuration
-
-Create `/etc/nginx/sites-available/invoicemanager`:
-
-```nginx
-upstream puma {
-  server unix:///root/projects/invoicemanagement/tmp/sockets/puma.sock;
-}
-
-server {
-  listen 80;
-  server_name yourdomain.com;
-
-  root /root/projects/invoicemanagement/public;
-
-  location / {
-    proxy_pass http://puma;
-    proxy_set_header Host $http_host;
-    proxy_set_header X-Real-IP $remote_addr;
-    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-    proxy_set_header X-Forwarded-Proto $scheme;
-  }
-
-  location ~ ^/(assets|packs)/ {
-    gzip_static on;
-    expires max;
-    add_header Cache-Control public;
-  }
-
-  client_max_body_size 50M;
-}
-```
-
-### 10. Enable Services
+### Website logins
 
 ```bash
-# Create directories
-mkdir -p tmp/sockets tmp/pids
-
-# Enable Nginx site
-sudo ln -s /etc/nginx/sites-available/invoicemanager /etc/nginx/sites-enabled/
-sudo rm -f /etc/nginx/sites-enabled/default
-
-# Test and restart Nginx
-sudo nginx -t
-sudo systemctl restart nginx
-
-# Enable and start services
-sudo systemctl daemon-reload
-sudo systemctl enable puma solid-queue
-sudo systemctl start puma solid-queue
-
-# Check status
-sudo systemctl status puma
-sudo systemctl status solid-queue
+sudo htpasswd -B /etc/nginx/.htpasswd NAME    # add a user, or change a password
+sudo htpasswd -D /etc/nginx/.htpasswd NAME    # remove a user
 ```
 
-### 11. Set Up SSL (Let's Encrypt)
+No restart is needed. The app does not record which user uploaded an invoice.
+
+## HTTPS certificate
+
+Certificates for IP addresses last about **6 days**. Certbot's timer renews them automatically and reloads Nginx.
 
 ```bash
-# Install Certbot
-sudo apt-get install -y certbot python3-certbot-nginx
-
-# Get certificate
-sudo certbot --nginx -d yourdomain.com -m your@email.com --agree-tos
-
-# Auto-renewal is set up automatically
-sudo certbot renew --dry-run
+sudo certbot certificates                       # expiry date
+systemctl list-timers snap.certbot.renew.timer  # next run
+sudo certbot renew --dry-run                    # test renewal
+sudo journalctl -u snap.certbot.renew           # renewal logs
 ```
 
-## Post-Deployment
+If the browser warns about the certificate, check that port 80 is open and read the renewal logs.
 
-### Check Services
+**If the IP address changes**, delete the old certificate and run the script again:
 
 ```bash
-# Check if services are running
-sudo systemctl status puma
-sudo systemctl status solid-queue
-sudo systemctl status nginx
-
-# View logs
-sudo journalctl -u puma -f
-sudo journalctl -u solid-queue -f
-tail -f log/production.log
+sudo certbot delete --cert-name invoicemanager
+./script/setup_server
 ```
 
-### Test the Application
+## Backups
 
-1. Visit: `https://yourdomain.com`
-2. Upload a test invoice
-3. Check logs to verify processing
+**Backups are not automatic.** Back up these three and keep copies off the server:
 
-### Firewall Configuration
+- the main database
+- `storage/`, which holds the uploaded images
+- `.env`
 
 ```bash
-# Allow HTTP and HTTPS
-sudo ufw allow 80
-sudo ufw allow 443
-
-# Enable firewall
-sudo ufw enable
+cd ~/invoicemanagement
+(umask 077
+ pg_dump -Fc invoicemanager_production > ~/db-$(date +%F).dump
+ tar -czf ~/files-$(date +%F).tar.gz storage .env)
 ```
 
-## Updating the Application
-
-When you push new code:
-
-```bash
-cd ~/projects/invoicemanagement
-
-# Pull latest code
-git pull origin main
-
-# Install new dependencies (if any)
-bundle install
-
-# Run migrations (if any)
-RAILS_ENV=production rails db:migrate
-
-# Precompile assets (if changed)
-RAILS_ENV=production rails assets:precompile
-
-# Restart services
-sudo systemctl restart puma
-sudo systemctl restart solid-queue
-
-# Check status
-sudo systemctl status puma
-sudo systemctl status solid-queue
-```
+The archive contains your secrets, so store it somewhere private.
 
 ## Troubleshooting
 
-### Puma Won't Start
-
-```bash
-# Check logs
-sudo journalctl -u puma -n 50
-cat /var/log/puma_error.log
-
-# Check if socket file exists
-ls -la tmp/sockets/
-
-# Try starting manually
-RAILS_ENV=production bundle exec puma -C config/puma.rb
-```
-
-### 502 Bad Gateway
-
-- Check if Puma is running: `sudo systemctl status puma`
-- Check socket path in Nginx config matches Puma config
-- Check Nginx error log: `sudo tail -f /var/log/nginx/error.log`
-
-### Database Connection Issues
-
-```bash
-# Test database connection
-RAILS_ENV=production rails runner "puts ActiveRecord::Base.connection.execute('SELECT 1').first"
-
-# Check .env file has the correct DATABASE_URL
-cat .env | grep -E "DATABASE|DB_"
-```
-
-### Jobs Not Processing
-
-```bash
-# Check Solid Queue status
-sudo systemctl status solid-queue
-sudo journalctl -u solid-queue -f
-
-# Check database for jobs
-RAILS_ENV=production rails runner "puts SolidQueue::Job.count"
-```
-
-## Useful Commands
-
-```bash
-# Restart all services
-sudo systemctl restart puma solid-queue nginx
-
-# View all logs
-sudo journalctl -u puma -u solid-queue -f
-
-# Check service status
-sudo systemctl status puma solid-queue nginx
-
-# Reload Nginx (after config changes)
-sudo nginx -t && sudo systemctl reload nginx
-
-# Rails console in production
-RAILS_ENV=production rails console
-
-# Check disk space
-df -h
-
-# Check memory usage
-free -h
-
-# Check running processes
-ps aux | grep -E "puma|solid_queue"
-```
-
-## Monitoring
-
-### Set Up Log Rotation
-
-Create `/etc/logrotate.d/invoicemanager`:
-
-```
-/var/log/puma.log
-/var/log/solid_queue.log
-/root/projects/invoicemanagement/log/production.log {
-    daily
-    missingok
-    rotate 14
-    compress
-    delaycompress
-    notifempty
-    copytruncate
-}
-```
-
-### Monitor Disk Space
-
-```bash
-# Check disk usage
-df -h
-
-# Find large files
-du -h --max-depth=1 /root/projects/invoicemanagement | sort -hr
-```
-
-## Security Checklist
-
-- [ ] SSL certificate installed and auto-renewing
-- [ ] Firewall enabled (only ports 80, 443, 22 open)
-- [ ] `.env` file has restricted permissions (600)
-- [ ] Database has strong password
-- [ ] Regular backups configured
-- [ ] Server OS regularly updated
-- [ ] Application dependencies kept up to date
-
-## Backup Strategy
-
-```bash
-# Backup database
-pg_dump -U deployer invoicemanager_production > backup_$(date +%Y%m%d).sql
-
-# Backup .env file
-cp .env .env.backup
-
-# Backup uploads (if using local storage)
-tar -czf uploads_backup_$(date +%Y%m%d).tar.gz storage/
-```
-
-## Performance Tuning
-
-### Increase Puma Workers
-
-Edit `.env`:
-```
-WEB_CONCURRENCY=4
-RAILS_MAX_THREADS=5
-```
-
-Then restart: `sudo systemctl restart puma`
-
-### Database Connection Pool
-
-Edit `config/database.yml`:
-```yaml
-production:
-  pool: <%= ENV.fetch("RAILS_MAX_THREADS") { 5 } %>
-```
-
-## Support
-
-- Check logs first: `/var/log/puma.log`, `/var/log/solid_queue.log`
-- Rails logs: `log/production.log`
-- Nginx logs: `/var/log/nginx/error.log`
+| Problem | What to check |
+|---|---|
+| **502 Bad Gateway** | The app is not running: `sudo journalctl -u puma -n 50` |
+| Invoices are not reaching Drive or the sheet | `sudo journalctl -u solid-queue -n 50` |
+| `invalid_grant` or expired token | Sign in again (see [Google sign-in](#google-sign-in)), update `.env`, restart both services |
+| Certificate request fails | The public IP is correct, and ports 80 and 443 are open in the provider's firewall |
+| **429 Too Many Requests** | Nginx's limit on rapid requests. Wait a moment and try again |

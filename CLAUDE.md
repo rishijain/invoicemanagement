@@ -216,7 +216,8 @@ db/
 ├── schema.rb                     # Main database schema
 └── queue_schema.rb               # Solid Queue tables
 
-deploy.sh                         # Deployment script for production
+deploy.sh                         # Updates a production server
+script/setup_server               # First-time production server setup
 ```
 
 **Key Files:**
@@ -234,7 +235,8 @@ deploy.sh                         # Deployment script for production
 
 - **`app/views/invoices/show.html.erb`** - Review page with editable fields
 
-- **`deploy.sh`** - Production deployment script
+- **`deploy.sh`** - Updates a production server
+- **`script/setup_server`** - First-time production server setup
 
 ---
 
@@ -477,26 +479,13 @@ bin/rails runner "
 
 ## Deployment
 
-### Production Deployment Script
+Full guide: `PRODUCTION_DEPLOYMENT.md`.
 
-Use the included `deploy.sh` script for easy deployment:
+Production is an Ubuntu 24.04 server reached by IP address: Nginx (HTTPS and basic auth) → Puma on `127.0.0.1:3000`, plus `bin/jobs`, with PostgreSQL on the same machine. The app has no login of its own, so Puma must never be reachable directly.
 
-```bash
-# On production server
-cd /path/to/invoicemanager
-./deploy.sh
-```
-
-**What it does:**
-1. Pulls latest code from main branch (`git pull origin main`)
-2. Installs dependencies (`bundle install`)
-3. Runs database migrations (`db:migrate`)
-4. Restarts Puma and Solid Queue workers (`systemctl restart puma solid-queue`)
-
-**Prerequisites:**
-- Git repository set up on server
-- Puma and Solid Queue configured as systemd services
-- Sudo access for restarting services
+- **First setup:** `./script/setup_server` on the server, as a non-root user with sudo
+- **Updates:** `./deploy.sh` on the server. It pulls `main`, installs gems, runs `db:prepare`, restarts the `puma` and `solid-queue` services and checks they are running
+- **Certificate:** Let's Encrypt IP certificate, lasting about 6 days and renewed by Certbot's timer
 
 **Force Push Recovery:**
 If you force-pushed to main and get divergent branches error:
@@ -746,25 +735,12 @@ All settings are environment variables. See [Configuration](#configuration).
 
 ## Deployment Considerations
 
-### Production Checklist
+Still to do for production:
 
-- [ ] Set the production database password as an environment variable
-- [ ] Configure production Active Storage (S3, GCS, etc.)
-- [ ] Scale Solid Queue workers (multiple processes)
-- [ ] Set up monitoring/alerting for failed jobs
-- [ ] Configure CORS if needed for uploads
-- [ ] Add rate limiting for uploads
-- [ ] Set up SSL/HTTPS
-- [ ] Configure proper logging (not debug level)
-- [ ] Add health check endpoint for workers
+- [ ] Automatic backups of the database, `storage/` and `.env`, kept off the server
+- [ ] Monitoring and alerts for failed jobs and certificate renewal
 
-### Kamal Deployment
-
-App includes Kamal configuration:
-```bash
-bin/kamal setup
-bin/kamal deploy
-```
+The Kamal files (`config/deploy.yml`, `Dockerfile`) are not set up and are not used.
 
 ---
 
