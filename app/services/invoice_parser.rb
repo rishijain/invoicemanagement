@@ -1,5 +1,5 @@
-require 'base64'
-require 'image_processing/mini_magick'
+require "base64"
+require "image_processing/mini_magick"
 
 class InvoiceParser
   def initialize(invoice)
@@ -11,7 +11,7 @@ class InvoiceParser
 
     # Initialize Anthropic client
     client = Anthropic::Client.new(
-      api_key: ENV.fetch('ANTHROPIC_API_KEY')
+      api_key: ENV.fetch("ANTHROPIC_API_KEY")
     )
 
     # Get image data and convert HEIC to JPEG if needed
@@ -48,17 +48,17 @@ class InvoiceParser
 
       # Determine media type
       media_type = case content_type
-                   when /jpeg|jpg/i
+      when /jpeg|jpg/i
                      "image/jpeg"
-                   when /png/i
+      when /png/i
                      "image/png"
-                   when /gif/i
+      when /gif/i
                      "image/gif"
-                   when /webp/i
+      when /webp/i
                      "image/webp"
-                   else
+      else
                      "image/jpeg"
-                   end
+      end
     end
 
     # Call Claude API with vision (using Haiku - fast and cost-effective)
@@ -109,7 +109,7 @@ class InvoiceParser
     text_content = response.content[0].text
 
     # Strip markdown code fences if present (e.g. ```json ... ```)
-    clean_text = text_content.gsub(/\A```(?:json)?\s*/, '').gsub(/\s*```\z/, '').strip
+    clean_text = text_content.gsub(/\A```(?:json)?\s*/, "").gsub(/\s*```\z/, "").strip
 
     # Parse JSON response
     extracted_data = JSON.parse(clean_text)

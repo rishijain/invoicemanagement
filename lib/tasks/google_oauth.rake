@@ -1,17 +1,17 @@
-require 'googleauth'
-require 'webrick'
+require "googleauth"
+require "webrick"
 
 namespace :google do
   desc "Authorize Google Drive and Sheets OAuth access"
   task authorize: :environment do
-    REDIRECT_URI = 'http://localhost:8080'
+    REDIRECT_URI = "http://localhost:8080"
     SCOPES = [
-      'https://www.googleapis.com/auth/drive.file',
-      'https://www.googleapis.com/auth/spreadsheets'
+      "https://www.googleapis.com/auth/drive.file",
+      "https://www.googleapis.com/auth/spreadsheets"
     ]
 
-    client_id = ENV['GOOGLE_OAUTH_CLIENT_ID']
-    client_secret = ENV['GOOGLE_OAUTH_CLIENT_SECRET']
+    client_id = ENV["GOOGLE_OAUTH_CLIENT_ID"]
+    client_secret = ENV["GOOGLE_OAUTH_CLIENT_SECRET"]
 
     if client_id.blank? || client_secret.blank?
       abort "❌ Set GOOGLE_OAUTH_CLIENT_ID and GOOGLE_OAUTH_CLIENT_SECRET in .env first."
@@ -24,7 +24,7 @@ namespace :google do
       nil
     )
 
-    user_id = 'default'
+    user_id = "default"
 
     puts "\n🔐 Google Drive OAuth Authorization"
     puts "=" * 60
@@ -40,16 +40,16 @@ namespace :google do
     # Start a local server to capture the OAuth callback
     code = nil
     server = WEBrick::HTTPServer.new(
-      BindAddress: 'localhost',
+      BindAddress: "localhost",
       Port: 8080,
       Logger: WEBrick::Log.new(File::NULL),
       AccessLog: []
     )
 
-    server.mount_proc '/' do |req, res|
-      code = req.query['code']
-      res.body = '<html><body><h1>✅ Authorization successful!</h1><p>You can close this tab and return to the terminal.</p></body></html>'
-      res.content_type = 'text/html'
+    server.mount_proc "/" do |req, res|
+      code = req.query["code"]
+      res.body = "<html><body><h1>✅ Authorization successful!</h1><p>You can close this tab and return to the terminal.</p></body></html>"
+      res.content_type = "text/html"
       server.shutdown
     end
 
@@ -71,7 +71,7 @@ namespace :google do
       abort "❌ Google did not return a refresh token. Run the command again."
     end
 
-    save_to_env_file('GOOGLE_OAUTH_REFRESH_TOKEN', credentials.refresh_token)
+    save_to_env_file("GOOGLE_OAUTH_REFRESH_TOKEN", credentials.refresh_token)
 
     puts "\n✅ Authorization successful!"
     puts "✅ Saved GOOGLE_OAUTH_REFRESH_TOKEN to .env. Restart the server and bin/jobs to load it."
@@ -79,7 +79,7 @@ namespace :google do
 
   desc "Setup Google Sheet headers"
   task setup_sheet: :environment do
-    require 'google/apis/sheets_v4'
+    require "google/apis/sheets_v4"
 
     puts "\n📊 Setting up Google Sheet headers..."
 
@@ -87,20 +87,20 @@ namespace :google do
       service = Google::Apis::SheetsV4::SheetsService.new
       service.authorization = get_google_credentials
 
-      sheet_id = ENV.fetch('GOOGLE_SHEET_ID')
+      sheet_id = ENV.fetch("GOOGLE_SHEET_ID")
 
       headers = [
-        ['Date', 'Particulars', 'Type', 'Classification', 'Description', 'Amount (INR)', 'Amount (USD)', 'Mode of Transaction', 'Receipt URL']
+        [ "Date", "Particulars", "Type", "Classification", "Description", "Amount (INR)", "Amount (USD)", "Mode of Transaction", "Receipt URL" ]
       ]
 
-      range = 'Sheet1!A1:I1'
+      range = "Sheet1!A1:I1"
       value_range = Google::Apis::SheetsV4::ValueRange.new(values: headers)
 
       service.update_spreadsheet_value(
         sheet_id,
         range,
         value_range,
-        value_input_option: 'RAW'
+        value_input_option: "RAW"
       )
 
       puts "✅ Headers added to Google Sheet!"
@@ -112,7 +112,7 @@ namespace :google do
 
   desc "Test Google Drive connection"
   task test: :environment do
-    require 'google/apis/drive_v3'
+    require "google/apis/drive_v3"
 
     puts "\n🧪 Testing Google Drive connection..."
 
@@ -120,7 +120,7 @@ namespace :google do
       service = Google::Apis::DriveV3::DriveService.new
       service.authorization = get_google_credentials
 
-      result = service.list_files(page_size: 1, fields: 'files(id, name)')
+      result = service.list_files(page_size: 1, fields: "files(id, name)")
 
       puts "✅ Connection successful!"
       if result.files.any?
@@ -135,25 +135,25 @@ namespace :google do
   private
 
   def get_google_credentials
-    refresh_token = ENV['GOOGLE_OAUTH_REFRESH_TOKEN'].presence
+    refresh_token = ENV["GOOGLE_OAUTH_REFRESH_TOKEN"].presence
 
     if refresh_token.nil?
       raise "No refresh token found. Run: bin/rails google:authorize"
     end
 
     Google::Auth::UserRefreshCredentials.new(
-      client_id: ENV.fetch('GOOGLE_OAUTH_CLIENT_ID'),
-      client_secret: ENV.fetch('GOOGLE_OAUTH_CLIENT_SECRET'),
+      client_id: ENV.fetch("GOOGLE_OAUTH_CLIENT_ID"),
+      client_secret: ENV.fetch("GOOGLE_OAUTH_CLIENT_SECRET"),
       scope: [
-        'https://www.googleapis.com/auth/drive.file',
-        'https://www.googleapis.com/auth/spreadsheets'
+        "https://www.googleapis.com/auth/drive.file",
+        "https://www.googleapis.com/auth/spreadsheets"
       ],
       refresh_token: refresh_token
     )
   end
 
   # Adds or replaces one KEY=value line, leaving all other lines unchanged
-  def save_to_env_file(key, value, path = Rails.root.join('.env'))
+  def save_to_env_file(key, value, path = Rails.root.join(".env"))
     lines = File.exist?(path) ? File.readlines(path) : []
     lines.reject! { |line| line.match?(/\A\s*(export\s+)?#{Regexp.escape(key)}\s*=/) }
     lines[-1] = "#{lines.last.chomp}\n" if lines.any?

@@ -5,7 +5,7 @@ class InvoicesController < ApplicationController
 
   def create
     @invoice = Invoice.new(invoice_params)
-    @invoice.status = 'processing'
+    @invoice.status = "processing"
 
     if @invoice.save
       begin
@@ -16,13 +16,13 @@ class InvoicesController < ApplicationController
         # Save extracted data
         @invoice.update!(
           extracted_data: extracted_data,
-          parsing_status: 'completed'
+          parsing_status: "completed"
         )
 
-        redirect_to invoice_path(@invoice), notice: 'Invoice uploaded and processed successfully! Please review the extracted data.'
+        redirect_to invoice_path(@invoice), notice: "Invoice uploaded and processed successfully! Please review the extracted data."
       rescue StandardError => e
         @invoice.update(
-          parsing_status: 'failed',
+          parsing_status: "failed",
           error_message: e.message
         )
         redirect_to new_invoice_path, alert: "Failed to process invoice: #{e.message}"
@@ -41,12 +41,12 @@ class InvoicesController < ApplicationController
 
     if @invoice.update(invoice_update_params)
       # Mark as ready for upload and enqueue background jobs
-      @invoice.update!(status: 'processing')
+      @invoice.update!(status: "processing")
 
       # Enqueue Drive upload (which will then enqueue Sheet update)
       DriveUploadJob.perform_later(@invoice.id)
 
-      redirect_to invoice_path(@invoice), notice: 'Invoice saved and queued for upload to Google Drive and Sheets!'
+      redirect_to invoice_path(@invoice), notice: "Invoice saved and queued for upload to Google Drive and Sheets!"
     else
       render :show, status: :unprocessable_entity
     end

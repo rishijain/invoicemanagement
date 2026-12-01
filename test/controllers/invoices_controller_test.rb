@@ -27,23 +27,23 @@ class InvoicesControllerTest < ActionDispatch::IntegrationTest
 
   # Test POST #create with valid parameters
   test "should create invoice with valid image and parse immediately" do
-    file = fixture_file_upload('test_invoice.png', 'image/png')
+    file = fixture_file_upload("test_invoice.png", "image/png")
 
-    assert_difference('Invoice.count', 1) do
+    assert_difference("Invoice.count", 1) do
       post invoices_url, params: { invoice: { image: file } }
     end
 
     invoice = Invoice.last
     assert invoice.image.attached?, "Image should be attached"
-    assert_equal 'processing', invoice.status
-    assert_equal 'completed', invoice.parsing_status
+    assert_equal "processing", invoice.status
+    assert_equal "completed", invoice.parsing_status
     assert_not_empty invoice.extracted_data
     assert_redirected_to invoice_path(invoice)
   end
 
   # Test POST #create with invalid parameters
   test "should not create invoice without image" do
-    assert_no_difference('Invoice.count') do
+    assert_no_difference("Invoice.count") do
       post invoices_url, params: { invoice: { image: nil } }
     end
 
@@ -53,9 +53,9 @@ class InvoicesControllerTest < ActionDispatch::IntegrationTest
   # Test GET #show
   test "should show invoice with extracted data" do
     invoice = Invoice.create!(
-      image: fixture_file_upload('test_invoice.png', 'image/png'),
-      status: 'processing',
-      parsing_status: 'completed',
+      image: fixture_file_upload("test_invoice.png", "image/png"),
+      status: "processing",
+      parsing_status: "completed",
       extracted_data: {
         "date" => "1-Jan-2025",
         "particulars" => "Test Vendor"
@@ -70,9 +70,9 @@ class InvoicesControllerTest < ActionDispatch::IntegrationTest
   # Test PATCH #update
   test "should update invoice and enqueue background jobs" do
     invoice = Invoice.create!(
-      image: fixture_file_upload('test_invoice.png', 'image/png'),
-      status: 'processing',
-      parsing_status: 'completed',
+      image: fixture_file_upload("test_invoice.png", "image/png"),
+      status: "processing",
+      parsing_status: "completed",
       extracted_data: { "particulars" => "Old Vendor" }
     )
 

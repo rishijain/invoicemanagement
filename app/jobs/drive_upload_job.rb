@@ -1,6 +1,6 @@
-require 'google/apis/drive_v3'
-require 'googleauth'
-require 'googleauth/stores/file_token_store'
+require "google/apis/drive_v3"
+require "googleauth"
+require "googleauth/stores/file_token_store"
 
 class DriveUploadJob < ApplicationJob
   queue_as :default
@@ -19,7 +19,7 @@ class DriveUploadJob < ApplicationJob
     end
 
     # Update status to processing
-    invoice.update!(drive_upload_status: 'processing')
+    invoice.update!(drive_upload_status: "processing")
 
     # Upload to Google Drive
     drive_url, file_id = upload_to_google_drive(invoice)
@@ -31,7 +31,7 @@ class DriveUploadJob < ApplicationJob
     SheetUpdateJob.perform_later(invoice.id)
 
   rescue StandardError => e
-    invoice.mark_step_failed!('drive_upload', e.message)
+    invoice.mark_step_failed!("drive_upload", e.message)
     raise # Re-raise to trigger retry
   end
 
@@ -45,23 +45,23 @@ class DriveUploadJob < ApplicationJob
     service.authorization = get_google_credentials
 
     # Prepare file metadata
-    folder_id = ENV.fetch('GOOGLE_DRIVE_FOLDER_ID')
-    vendor_name = invoice.extracted_data['particulars'] || 'Unknown'
-    date = invoice.extracted_data['date'] || Time.current.strftime('%Y-%m-%d')
+    folder_id = ENV.fetch("GOOGLE_DRIVE_FOLDER_ID")
+    vendor_name = invoice.extracted_data["particulars"] || "Unknown"
+    date = invoice.extracted_data["date"] || Time.current.strftime("%Y-%m-%d")
 
     # Create filename: "YYYY-MM-DD - Vendor Name - Invoice ID.jpg"
     filename = "#{date} - #{vendor_name} - Invoice #{invoice.id}.jpg"
 
     file_metadata = {
       name: filename,
-      parents: [folder_id]
+      parents: [ folder_id ]
     }
 
     # Upload the file
     invoice.image.open do |file|
       uploaded_file = service.create_file(
         file_metadata,
-        fields: 'id, webViewLink, webContentLink',
+        fields: "id, webViewLink, webContentLink",
         upload_source: file.path,
         content_type: invoice.image.content_type
       )
@@ -72,14 +72,14 @@ class DriveUploadJob < ApplicationJob
 
       Rails.logger.info "✅ Uploaded to Google Drive: #{filename}"
 
-      [drive_url, file_id]
+      [ drive_url, file_id ]
     end
   end
 
   def get_google_credentials
-    client_id = ENV.fetch('GOOGLE_OAUTH_CLIENT_ID')
-    client_secret = ENV.fetch('GOOGLE_OAUTH_CLIENT_SECRET')
-    refresh_token = ENV['GOOGLE_OAUTH_REFRESH_TOKEN'].presence
+    client_id = ENV.fetch("GOOGLE_OAUTH_CLIENT_ID")
+    client_secret = ENV.fetch("GOOGLE_OAUTH_CLIENT_SECRET")
+    refresh_token = ENV["GOOGLE_OAUTH_REFRESH_TOKEN"].presence
 
     if refresh_token.nil?
       raise "No Google OAuth refresh token found. Run: bin/rails google:authorize"
@@ -89,7 +89,7 @@ class DriveUploadJob < ApplicationJob
     credentials = Google::Auth::UserRefreshCredentials.new(
       client_id: client_id,
       client_secret: client_secret,
-      scope: ['https://www.googleapis.com/auth/drive.file'],
+      scope: [ "https://www.googleapis.com/auth/drive.file" ],
       refresh_token: refresh_token
     )
 

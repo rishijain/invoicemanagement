@@ -1,6 +1,6 @@
-require 'google/apis/sheets_v4'
-require 'googleauth'
-require 'googleauth/stores/file_token_store'
+require "google/apis/sheets_v4"
+require "googleauth"
+require "googleauth/stores/file_token_store"
 
 class SheetUpdateJob < ApplicationJob
   queue_as :default
@@ -19,7 +19,7 @@ class SheetUpdateJob < ApplicationJob
     end
 
     # Update status to processing
-    invoice.update!(sheet_update_status: 'processing')
+    invoice.update!(sheet_update_status: "processing")
 
     # Append to Google Sheet
     row_number, sheet_url = append_to_google_sheet(invoice)
@@ -30,7 +30,7 @@ class SheetUpdateJob < ApplicationJob
     Rails.logger.info "✅ Invoice ##{invoice.id} fully processed!"
 
   rescue StandardError => e
-    invoice.mark_step_failed!('sheet_update', e.message)
+    invoice.mark_step_failed!("sheet_update", e.message)
     raise # Re-raise to trigger retry
   end
 
@@ -43,35 +43,35 @@ class SheetUpdateJob < ApplicationJob
     service = Google::Apis::SheetsV4::SheetsService.new
     service.authorization = get_google_credentials
 
-    sheet_id = ENV.fetch('GOOGLE_SHEET_ID')
+    sheet_id = ENV.fetch("GOOGLE_SHEET_ID")
 
     # Prepare row data from extracted invoice data
     data = invoice.extracted_data
     row = [
-      data['date'] || '',
-      data['particulars'] || '',
-      data['type'] || '',
-      data['classification'] || '',
-      data['description'] || '',
-      data['amount_inr'] || '',
-      data['amount_usd'] || '',
-      data['mode_of_transaction'] || '',
-      invoice.google_drive_url || ''
+      data["date"] || "",
+      data["particulars"] || "",
+      data["type"] || "",
+      data["classification"] || "",
+      data["description"] || "",
+      data["amount_inr"] || "",
+      data["amount_usd"] || "",
+      data["mode_of_transaction"] || "",
+      invoice.google_drive_url || ""
     ]
 
     # Append to sheet (appends to first empty row)
-    range = 'Sheet1!A:I'  # 9 columns: date, particulars, type, classification, description, amount_inr, amount_usd, mode_of_transaction, receipt_url
-    value_range = Google::Apis::SheetsV4::ValueRange.new(values: [row])
+    range = "Sheet1!A:I"  # 9 columns: date, particulars, type, classification, description, amount_inr, amount_usd, mode_of_transaction, receipt_url
+    value_range = Google::Apis::SheetsV4::ValueRange.new(values: [ row ])
 
     result = service.append_spreadsheet_value(
       sheet_id,
       range,
       value_range,
-      value_input_option: 'USER_ENTERED'
+      value_input_option: "USER_ENTERED"
     )
 
     # Extract row number from updated range (e.g., "Sheet1!A2:H2" -> 2)
-    row_number = result.updates.updated_range.split('!')[1].split(':')[0].scan(/\d+/)[0].to_i
+    row_number = result.updates.updated_range.split("!")[1].split(":")[0].scan(/\d+/)[0].to_i
 
     # Generate direct URL to this row in the sheet
     sheet_url = "https://docs.google.com/spreadsheets/d/#{sheet_id}/edit#gid=0&range=A#{row_number}"
@@ -82,13 +82,13 @@ class SheetUpdateJob < ApplicationJob
     Rails.logger.info "   Amount (INR): #{data['amount_inr']}, Amount (USD): #{data['amount_usd']}"
     Rails.logger.info "   Sheet URL: #{sheet_url}"
 
-    [row_number, sheet_url]
+    [ row_number, sheet_url ]
   end
 
   def get_google_credentials
-    client_id = ENV.fetch('GOOGLE_OAUTH_CLIENT_ID')
-    client_secret = ENV.fetch('GOOGLE_OAUTH_CLIENT_SECRET')
-    refresh_token = ENV['GOOGLE_OAUTH_REFRESH_TOKEN'].presence
+    client_id = ENV.fetch("GOOGLE_OAUTH_CLIENT_ID")
+    client_secret = ENV.fetch("GOOGLE_OAUTH_CLIENT_SECRET")
+    refresh_token = ENV["GOOGLE_OAUTH_REFRESH_TOKEN"].presence
 
     if refresh_token.nil?
       raise "No Google OAuth refresh token found. Run: bin/rails google:authorize"
@@ -99,8 +99,8 @@ class SheetUpdateJob < ApplicationJob
       client_id: client_id,
       client_secret: client_secret,
       scope: [
-        'https://www.googleapis.com/auth/drive.file',
-        'https://www.googleapis.com/auth/spreadsheets'
+        "https://www.googleapis.com/auth/drive.file",
+        "https://www.googleapis.com/auth/spreadsheets"
       ],
       refresh_token: refresh_token
     )

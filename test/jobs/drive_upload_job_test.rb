@@ -1,5 +1,5 @@
 require "test_helper"
-require 'mocha/minitest'
+require "mocha/minitest"
 
 class DriveUploadJobTest < ActiveJob::TestCase
   setup do
@@ -7,20 +7,20 @@ class DriveUploadJobTest < ActiveJob::TestCase
 
     # Attach a test image first (required by validation)
     @invoice.image.attach(
-      io: File.open(Rails.root.join('test/fixtures/files/test_invoice.png')),
-      filename: 'test_invoice.png',
-      content_type: 'image/png'
+      io: File.open(Rails.root.join("test/fixtures/files/test_invoice.png")),
+      filename: "test_invoice.png",
+      content_type: "image/png"
     )
 
     # Then set up invoice with parsed data
     @invoice.update!(
-      parsing_status: 'completed',
-      drive_upload_status: 'pending',
+      parsing_status: "completed",
+      drive_upload_status: "pending",
       extracted_data: {
-        'particulars' => 'Test Vendor',
-        'date' => '2026-01-15',
-        'total_amount' => 100.0,
-        'invoice_number' => 'INV-001'
+        "particulars" => "Test Vendor",
+        "date" => "2026-01-15",
+        "total_amount" => 100.0,
+        "invoice_number" => "INV-001"
       }
     )
   end
@@ -32,9 +32,9 @@ class DriveUploadJobTest < ActiveJob::TestCase
   # Test successful upload
   test "should upload invoice to Google Drive successfully" do
     # Mock Google Drive service
-    mock_service = mock('drive_service')
-    mock_credentials = mock('credentials')
-    mock_uploaded_file = mock('uploaded_file')
+    mock_service = mock("drive_service")
+    mock_credentials = mock("credentials")
+    mock_uploaded_file = mock("uploaded_file")
 
     # Set up mock expectations
     Google::Apis::DriveV3::DriveService.expects(:new).returns(mock_service)
@@ -44,13 +44,13 @@ class DriveUploadJobTest < ActiveJob::TestCase
     DriveUploadJob.any_instance.expects(:get_google_credentials).returns(mock_credentials)
 
     # Mock file upload
-    mock_uploaded_file.stubs(:id).returns('mock_file_id_123')
-    mock_uploaded_file.stubs(:web_view_link).returns('https://drive.google.com/file/d/mock_file_id_123/view')
+    mock_uploaded_file.stubs(:id).returns("mock_file_id_123")
+    mock_uploaded_file.stubs(:web_view_link).returns("https://drive.google.com/file/d/mock_file_id_123/view")
 
     mock_service.expects(:create_file)
       .with(
         has_entries(name: "2026-01-15 - Test Vendor - Invoice #{@invoice.id}.jpg"),
-        has_entries(fields: 'id, webViewLink, webContentLink')
+        has_entries(fields: "id, webViewLink, webContentLink")
       )
       .returns(mock_uploaded_file)
 
@@ -59,14 +59,14 @@ class DriveUploadJobTest < ActiveJob::TestCase
 
     # Verify invoice was updated
     @invoice.reload
-    assert_equal 'completed', @invoice.drive_upload_status
-    assert_equal 'https://drive.google.com/file/d/mock_file_id_123/view', @invoice.google_drive_url
-    assert_equal 'mock_file_id_123', @invoice.google_drive_file_id
+    assert_equal "completed", @invoice.drive_upload_status
+    assert_equal "https://drive.google.com/file/d/mock_file_id_123/view", @invoice.google_drive_url
+    assert_equal "mock_file_id_123", @invoice.google_drive_file_id
   end
 
   # Test idempotent behavior
   test "should skip upload if already completed" do
-    @invoice.update!(drive_upload_status: 'completed')
+    @invoice.update!(drive_upload_status: "completed")
 
     # Should not call Google Drive API
     Google::Apis::DriveV3::DriveService.expects(:new).never
@@ -75,12 +75,12 @@ class DriveUploadJobTest < ActiveJob::TestCase
 
     # Status should remain completed
     @invoice.reload
-    assert_equal 'completed', @invoice.drive_upload_status
+    assert_equal "completed", @invoice.drive_upload_status
   end
 
   # Test parsing prerequisite
   test "should skip upload if parsing not completed" do
-    @invoice.update!(parsing_status: 'pending')
+    @invoice.update!(parsing_status: "pending")
 
     # Should not call Google Drive API
     Google::Apis::DriveV3::DriveService.expects(:new).never
@@ -89,21 +89,21 @@ class DriveUploadJobTest < ActiveJob::TestCase
 
     # Status should still be pending
     @invoice.reload
-    assert_equal 'pending', @invoice.drive_upload_status
+    assert_equal "pending", @invoice.drive_upload_status
   end
 
   # Test filename generation
   test "should generate correct filename from extracted data" do
-    mock_service = mock('drive_service')
-    mock_credentials = mock('credentials')
-    mock_uploaded_file = mock('uploaded_file')
+    mock_service = mock("drive_service")
+    mock_credentials = mock("credentials")
+    mock_uploaded_file = mock("uploaded_file")
 
     Google::Apis::DriveV3::DriveService.expects(:new).returns(mock_service)
     mock_service.expects(:authorization=).with(mock_credentials)
     DriveUploadJob.any_instance.expects(:get_google_credentials).returns(mock_credentials)
 
-    mock_uploaded_file.stubs(:id).returns('file_id')
-    mock_uploaded_file.stubs(:web_view_link).returns('https://drive.google.com/file/d/file_id/view')
+    mock_uploaded_file.stubs(:id).returns("file_id")
+    mock_uploaded_file.stubs(:web_view_link).returns("https://drive.google.com/file/d/file_id/view")
 
     # Check filename format
     mock_service.expects(:create_file)
@@ -118,18 +118,18 @@ class DriveUploadJobTest < ActiveJob::TestCase
 
   # Test filename with missing vendor name
   test "should handle missing vendor name in filename" do
-    @invoice.update!(extracted_data: { 'date' => '2026-01-15' })
+    @invoice.update!(extracted_data: { "date" => "2026-01-15" })
 
-    mock_service = mock('drive_service')
-    mock_credentials = mock('credentials')
-    mock_uploaded_file = mock('uploaded_file')
+    mock_service = mock("drive_service")
+    mock_credentials = mock("credentials")
+    mock_uploaded_file = mock("uploaded_file")
 
     Google::Apis::DriveV3::DriveService.expects(:new).returns(mock_service)
     mock_service.expects(:authorization=).with(mock_credentials)
     DriveUploadJob.any_instance.expects(:get_google_credentials).returns(mock_credentials)
 
-    mock_uploaded_file.stubs(:id).returns('file_id')
-    mock_uploaded_file.stubs(:web_view_link).returns('https://drive.google.com/file/d/file_id/view')
+    mock_uploaded_file.stubs(:id).returns("file_id")
+    mock_uploaded_file.stubs(:web_view_link).returns("https://drive.google.com/file/d/file_id/view")
 
     # Should use "Unknown" for missing vendor
     mock_service.expects(:create_file)
@@ -144,40 +144,40 @@ class DriveUploadJobTest < ActiveJob::TestCase
 
   # Test status updates
   test "should update status to processing then completed" do
-    mock_service = mock('drive_service')
-    mock_credentials = mock('credentials')
-    mock_uploaded_file = mock('uploaded_file')
+    mock_service = mock("drive_service")
+    mock_credentials = mock("credentials")
+    mock_uploaded_file = mock("uploaded_file")
 
     Google::Apis::DriveV3::DriveService.expects(:new).returns(mock_service)
     mock_service.expects(:authorization=).with(mock_credentials)
     DriveUploadJob.any_instance.expects(:get_google_credentials).returns(mock_credentials)
 
-    mock_uploaded_file.stubs(:id).returns('file_id')
-    mock_uploaded_file.stubs(:web_view_link).returns('https://drive.google.com/file/d/file_id/view')
+    mock_uploaded_file.stubs(:id).returns("file_id")
+    mock_uploaded_file.stubs(:web_view_link).returns("https://drive.google.com/file/d/file_id/view")
     mock_service.expects(:create_file).returns(mock_uploaded_file)
 
     # Initially pending
-    assert_equal 'pending', @invoice.drive_upload_status
+    assert_equal "pending", @invoice.drive_upload_status
 
     DriveUploadJob.perform_now(@invoice.id)
 
     # Should be completed after job
     @invoice.reload
-    assert_equal 'completed', @invoice.drive_upload_status
+    assert_equal "completed", @invoice.drive_upload_status
   end
 
   # Test enqueuing SheetUpdateJob
   test "should enqueue SheetUpdateJob after successful upload" do
-    mock_service = mock('drive_service')
-    mock_credentials = mock('credentials')
-    mock_uploaded_file = mock('uploaded_file')
+    mock_service = mock("drive_service")
+    mock_credentials = mock("credentials")
+    mock_uploaded_file = mock("uploaded_file")
 
     Google::Apis::DriveV3::DriveService.expects(:new).returns(mock_service)
     mock_service.expects(:authorization=).with(mock_credentials)
     DriveUploadJob.any_instance.expects(:get_google_credentials).returns(mock_credentials)
 
-    mock_uploaded_file.stubs(:id).returns('file_id')
-    mock_uploaded_file.stubs(:web_view_link).returns('https://drive.google.com/file/d/file_id/view')
+    mock_uploaded_file.stubs(:id).returns("file_id")
+    mock_uploaded_file.stubs(:web_view_link).returns("https://drive.google.com/file/d/file_id/view")
     mock_service.expects(:create_file).returns(mock_uploaded_file)
 
     # Note: Job uses perform_now instead of perform_later, so SheetUpdateJob runs immediately
@@ -187,13 +187,13 @@ class DriveUploadJobTest < ActiveJob::TestCase
 
     # If SheetUpdateJob ran (even if it failed), drive upload should be completed
     @invoice.reload
-    assert_equal 'completed', @invoice.drive_upload_status
+    assert_equal "completed", @invoice.drive_upload_status
   end
 
   # Test error handling
   test "should mark invoice as failed on error" do
-    mock_service = mock('drive_service')
-    mock_credentials = mock('credentials')
+    mock_service = mock("drive_service")
+    mock_credentials = mock("credentials")
 
     Google::Apis::DriveV3::DriveService.expects(:new).returns(mock_service)
     mock_service.expects(:authorization=).with(mock_credentials)
@@ -212,14 +212,14 @@ class DriveUploadJobTest < ActiveJob::TestCase
     end
 
     @invoice.reload
-    assert_equal 'failed', @invoice.drive_upload_status
-    assert_equal 'failed', @invoice.status
+    assert_equal "failed", @invoice.drive_upload_status
+    assert_equal "failed", @invoice.status
     assert_includes @invoice.error_message, "Upload failed"
   end
 
   # Test missing credentials error
   test "should handle missing OAuth credentials" do
-    Google::Apis::DriveV3::DriveService.expects(:new).returns(mock('drive_service'))
+    Google::Apis::DriveV3::DriveService.expects(:new).returns(mock("drive_service"))
 
     DriveUploadJob.any_instance.expects(:get_google_credentials)
       .raises(StandardError.new("No Google OAuth credentials found"))
@@ -234,27 +234,27 @@ class DriveUploadJobTest < ActiveJob::TestCase
     end
 
     @invoice.reload
-    assert_equal 'failed', @invoice.drive_upload_status
+    assert_equal "failed", @invoice.drive_upload_status
     assert_includes @invoice.error_message, "No Google OAuth credentials"
   end
 
   # Test folder ID from the environment
   test "should use folder ID from environment" do
-    mock_service = mock('drive_service')
-    mock_credentials = mock('credentials')
-    mock_uploaded_file = mock('uploaded_file')
+    mock_service = mock("drive_service")
+    mock_credentials = mock("credentials")
+    mock_uploaded_file = mock("uploaded_file")
 
     Google::Apis::DriveV3::DriveService.expects(:new).returns(mock_service)
     mock_service.expects(:authorization=).with(mock_credentials)
     DriveUploadJob.any_instance.expects(:get_google_credentials).returns(mock_credentials)
 
-    mock_uploaded_file.stubs(:id).returns('file_id')
-    mock_uploaded_file.stubs(:web_view_link).returns('https://drive.google.com/file/d/file_id/view')
+    mock_uploaded_file.stubs(:id).returns("file_id")
+    mock_uploaded_file.stubs(:web_view_link).returns("https://drive.google.com/file/d/file_id/view")
 
     # Verify folder ID is passed to create_file
     mock_service.expects(:create_file)
       .with(
-        has_entry(:parents, [ENV.fetch('GOOGLE_DRIVE_FOLDER_ID')]),
+        has_entry(:parents, [ ENV.fetch("GOOGLE_DRIVE_FOLDER_ID") ]),
         anything
       )
       .returns(mock_uploaded_file)
