@@ -21,7 +21,7 @@ A Rails app that reads invoice and receipt images with Claude, lets the user che
 4. `DriveUploadJob` uploads the image, then enqueues `SheetUpdateJob`.
 5. `SheetUpdateJob` appends the row and marks the invoice completed.
 
-Both jobs skip work already marked complete, and use `retry_on StandardError` with 3 attempts.
+`DriveUploadJob` skips invoices whose parsing isn't complete. Both jobs skip work already marked complete, and use `retry_on StandardError` with 3 attempts.
 
 ## Parsing and business rules
 

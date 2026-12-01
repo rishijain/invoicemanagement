@@ -99,7 +99,10 @@ jobs:
       - name: Run tests
         env:
           RAILS_ENV: test
-          DATABASE_URL: postgres://postgres:postgres@localhost:5432
+          # Not DATABASE_URL: it would miss the separate queue database config
+          PGHOST: localhost
+          PGUSER: postgres
+          PGPASSWORD: postgres
           # REDIS_URL: redis://localhost:6379/0
         run: bin/rails db:test:prepare test
 

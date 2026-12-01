@@ -17,7 +17,7 @@ class DriveUploadJobTest < ActiveJob::TestCase
       parsing_status: 'completed',
       drive_upload_status: 'pending',
       extracted_data: {
-        'vendor_name' => 'Test Vendor',
+        'particulars' => 'Test Vendor',
         'date' => '2026-01-15',
         'total_amount' => 100.0,
         'invoice_number' => 'INV-001'

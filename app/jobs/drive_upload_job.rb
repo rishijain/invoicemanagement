@@ -12,6 +12,12 @@ class DriveUploadJob < ApplicationJob
     # Skip if already completed (idempotent)
     return if invoice.drive_upload_completed?
 
+    # Never upload an invoice that wasn't read successfully
+    unless invoice.parsing_completed?
+      Rails.logger.warn "⚠️ Parsing not complete for invoice ##{invoice.id}, skipping Drive upload"
+      return
+    end
+
     # Update status to processing
     invoice.update!(drive_upload_status: 'processing')
 
