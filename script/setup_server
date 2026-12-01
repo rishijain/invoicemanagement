@@ -3,8 +3,9 @@
 # Sets up a fresh Ubuntu 24.04 or 26.04 server to run this app at https://<server IP>,
 # behind Nginx with a username and password. Safe to run again.
 #
-# Run it on the server, from the cloned repo, as a non-root user with sudo:
-#   ./script/setup_server
+# script/remote_setup runs this from your Mac. To run it on the server instead, from
+# the cloned repo, as a non-root user with sudo:
+#   ./script/setup_server [public IP]
 #
 # See PRODUCTION_DEPLOYMENT.md.
 
@@ -40,16 +41,26 @@ check_server() {
   say "$PRETTY_NAME, user $USER"
 }
 
+is_ipv4() {
+  [[ "$1" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]]
+}
+
 ask_server_details() {
   step "Server details"
-  local detected=""
-  detected=$(ip -4 route get 1.1.1.1 2>/dev/null | sed -nE 's/.* src ([0-9.]+).*/\1/p' || true)
-  [[ -n "$detected" ]] && say "This server's network address is $detected. Your public address may differ: check your hosting provider."
-  while true; do
-    read -r -p "  Public IPv4 address of this server: " SERVER_IP
-    [[ "$SERVER_IP" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] && break
-    say "That is not an IPv4 address."
-  done
+  SERVER_IP="${1:-}"
+  if [[ -n "$SERVER_IP" ]]; then
+    is_ipv4 "$SERVER_IP" || die "Not an IPv4 address: $SERVER_IP"
+    say "Public IP address: $SERVER_IP"
+  else
+    local detected=""
+    detected=$(ip -4 route get 1.1.1.1 2>/dev/null | sed -nE 's/.* src ([0-9.]+).*/\1/p' || true)
+    [[ -n "$detected" ]] && say "This server's network address is $detected. Your public address may differ: check your hosting provider."
+    while true; do
+      read -r -p "  Public IPv4 address of this server: " SERVER_IP
+      is_ipv4 "$SERVER_IP" && break
+      say "That is not an IPv4 address."
+    done
+  fi
   while true; do
     read -r -p "  Email for the Let's Encrypt account: " LE_EMAIL
     [[ "$LE_EMAIL" == *@*.* ]] && break
@@ -367,7 +378,7 @@ main() {
   [[ "$APP_DIR" != *[[:space:]]* ]] || die "The app folder path must not contain spaces."
 
   check_server
-  ask_server_details
+  ask_server_details "${1:-}"
   install_packages
   setup_firewall
   install_ruby

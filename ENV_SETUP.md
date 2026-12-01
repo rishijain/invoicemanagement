@@ -41,13 +41,13 @@ This app uses environment variables to configure Google Drive, Google Sheets, an
 
 ## Production Setup
 
-`script/setup_server` creates `.env` on the server. It asks for the six API settings and generates `SECRET_KEY_BASE`. See `PRODUCTION_DEPLOYMENT.md`.
+`script/remote_setup` copies your local `.env` to a new server, which adds its own `SECRET_KEY_BASE`. It asks for any of the six API settings that are missing. To change the server's settings later, edit your local `.env`, run `script/remote_deploy` and choose **Update settings**. See `PRODUCTION_DEPLOYMENT.md`.
 
-Do not add `DATABASE_URL` or `RAILS_ENV` to the server's `.env`. The database connects without a password, and the services set `RAILS_ENV`.
+Do not add `DATABASE_URL` or `RAILS_ENV` to your local `.env`, because it is copied to the server. The database connects without a password, and the services set `RAILS_ENV`.
 
 ## Google Sign-in
 
-After adding the OAuth client ID and secret to `.env`, run `bin/rails google:authorize`. It saves `GOOGLE_OAUTH_REFRESH_TOKEN` to `.env`. For production, set that token on the server too. Rails encrypted credentials are not used.
+After adding the OAuth client ID and secret to `.env`, run `bin/rails google:authorize`. It saves `GOOGLE_OAUTH_REFRESH_TOKEN` to `.env`. For production, then send your settings to the server with `script/remote_deploy`. Rails encrypted credentials are not used.
 
 ## How to Get These Values
 
@@ -79,7 +79,7 @@ After adding the OAuth client ID and secret to `.env`, run `bin/rails google:aut
 
 - **Never commit `.env` to git** (already in `.gitignore`)
 - `.env.example` is safe to commit (contains no secrets)
-- Use different folders/sheets for dev/prod to avoid mixing data
+- A server set up with `script/remote_setup` uses the same Drive folder and sheet as your local setup
 - Rotate API keys regularly
 - Use read-only access where possible
 

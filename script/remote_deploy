@@ -1,0 +1,149 @@
+#!/usr/bin/env bash
+#
+# Deploys to a server from your Mac, using SSH password login. A menu lets you
+# deploy the code, update the server's settings from your .env, or both.
+#   ./script/remote_deploy
+#
+# The server must already be set up with script/remote_setup.
+# See PRODUCTION_DEPLOYMENT.md.
+
+set -euo pipefail
+
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+# shellcheck source=script/lib/remote.sh
+. script/lib/remote.sh
+
+DEPLOY_CODE=no
+UPDATE_SETTINGS=no
+
+# Runs on the server. Puts the uploaded .env in place, keeping the server's
+# SECRET_KEY_BASE, and saves the previous file as .env.backup. Shows no values.
+REPLACE_ENV_SCRIPT=$(cat <<'REMOTE'
+set -euo pipefail
+umask 077
+cd "$HOME/$1"
+trap 'rm -f .env.upload .env.new' EXIT
+
+key_pattern='^[[:space:]]*(export[[:space:]]+)?SECRET_KEY_BASE='
+
+# The last line wins if there are several. A line with no value doesn't count.
+key_line=$(grep -E "$key_pattern['\"]?[^'\"[:space:]]" .env | tail -n1 || true)
+if [[ -z "$key_line" ]]; then
+  echo "ERROR: The server's .env has no SECRET_KEY_BASE. Run script/remote_setup first. .env was not changed." >&2
+  exit 1
+fi
+
+status=0
+grep -vE "$key_pattern" .env.upload > .env.new || status=$?
+[[ $status -le 1 ]] || exit "$status"
+printf '%s\n' "$key_line" >> .env.new
+
+cp .env .env.backup
+chmod 600 .env.backup .env.new
+mv .env.new .env
+echo "  Settings replaced. SECRET_KEY_BASE kept. Previous file saved as .env.backup."
+REMOTE
+)
+
+# Runs on the server. Used when only the settings change: deploy.sh restarts by itself.
+RESTART_SCRIPT=$(cat <<'REMOTE'
+set -euo pipefail
+echo "  Restarting. sudo may ask for your password."
+sudo systemctl restart puma solid-queue
+
+for attempt in $(seq 1 30); do
+  curl -fsS -o /dev/null http://127.0.0.1:3000/up 2>/dev/null && break
+  if [[ $attempt -eq 30 ]]; then
+    echo "ERROR: The app did not start. See: sudo journalctl -u puma -n 50" >&2
+    exit 1
+  fi
+  sleep 2
+done
+sleep 3
+if ! systemctl is-active --quiet solid-queue; then
+  echo "ERROR: The job worker is not running. See: sudo journalctl -u solid-queue -n 50" >&2
+  exit 1
+fi
+echo "  App and job worker: running"
+REMOTE
+)
+
+ask_choice() {
+  local choice=""
+  printf '\n  1) Deploy code       latest main from GitHub. Settings stay unchanged.\n'
+  printf '  2) Update settings   send your .env to the server. Code stays unchanged.\n'
+  printf '  3) Both              update the settings, then deploy the code.\n\n'
+  while true; do
+    read -r -p "  Choose 1, 2 or 3: " choice || die "No choice made."
+    case "$choice" in
+      1) DEPLOY_CODE=yes; return 0 ;;
+      2) UPDATE_SETTINGS=yes; return 0 ;;
+      3) DEPLOY_CODE=yes; UPDATE_SETTINGS=yes; return 0 ;;
+    esac
+  done
+}
+
+# The server only gets what is on GitHub's main, so stop if your Mac has more
+check_local_code() {
+  step "Checking your local code"
+  local changes ahead
+  changes=$(git status --porcelain) || die "Could not read the Git status."
+  if [[ -n "$changes" ]]; then
+    printf '%s\n' "$changes"
+    die "You have uncommitted changes (listed above). The server would not get them. Commit and push them, or set them aside."
+  fi
+  git fetch --quiet "$REPO_URL" main || die "Could not read main from GitHub."
+  ahead=$(git rev-list --count FETCH_HEAD..HEAD)
+  [[ "$ahead" == 0 ]] || die "You have $ahead commit(s) that are not on GitHub's main. Push or merge them first."
+  say "Nothing uncommitted or unpushed."
+}
+
+# Tells you how to get the old settings back, if they were replaced
+restore_hint() {
+  [[ "$UPDATE_SETTINGS" == yes ]] || return 0
+  printf '\n  The new settings are on the server. To restore the old ones, log in as %s and run:\n' "$APP_USER"
+  printf '    cd %s && cp .env.backup .env && sudo systemctl restart puma solid-queue\n' "$APP_DIR_NAME"
+}
+
+fail_after_change() {
+  restore_hint
+  die "$1"
+}
+
+main() {
+  step "Server"
+  ask_server_ip
+  ask_choice
+
+  # All checks on your Mac come before anything on the server changes
+  [[ "$UPDATE_SETTINGS" == no ]] || check_local_env
+  [[ "$DEPLOY_CODE" == no ]] || check_local_code
+
+  step "Connecting"
+  connect "$APP_USER"
+  ssh_run "$APP_USER@$SERVER_IP" "[ -s $APP_DIR_NAME/.env ]" ||
+    die "This server isn't set up yet. Run ./script/remote_setup first."
+
+  if [[ "$UPDATE_SETTINGS" == yes ]]; then
+    step "Updating settings"
+    upload_env .env.upload
+    run_script "$APP_USER" "$REPLACE_ENV_SCRIPT" "$APP_DIR_NAME" || die "The settings were not updated. See the message above."
+  fi
+
+  if [[ "$DEPLOY_CODE" == yes ]]; then
+    step "Deploying the code"
+    ssh_run -t "$APP_USER@$SERVER_IP" "cd $APP_DIR_NAME && ./deploy.sh" ||
+      fail_after_change "The deploy did not finish. See the message above."
+  else
+    step "Restarting"
+    run_script "$APP_USER" "$RESTART_SCRIPT" || fail_after_change "The restart did not succeed. See the message above."
+  fi
+
+  if [[ "$UPDATE_SETTINGS" == yes ]]; then
+    printf '\nDone. A running app does not prove that new keys or tokens work: upload a test invoice to check.\n'
+  else
+    printf '\nDone.\n'
+  fi
+}
+
+main "$@"; exit

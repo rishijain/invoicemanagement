@@ -216,8 +216,11 @@ db/
 ├── schema.rb                     # Main database schema
 └── queue_schema.rb               # Solid Queue tables
 
-deploy.sh                         # Updates a production server
-script/setup_server               # First-time production server setup
+deploy.sh                         # Updates a production server (runs on it)
+script/setup_server               # First-time production server setup (runs on it)
+script/remote_setup               # Sets up a server from your Mac
+script/remote_deploy              # Deploys code and/or .env from your Mac
+script/lib/remote.sh              # Shared by the two Mac scripts
 ```
 
 **Key Files:**
@@ -235,6 +238,7 @@ script/setup_server               # First-time production server setup
 
 - **`app/views/invoices/show.html.erb`** - Review page with editable fields
 
+- **`script/remote_setup`**, **`script/remote_deploy`** - Run on your Mac; they use SSH password login and call the two server scripts. Must work with macOS Bash 3.2
 - **`deploy.sh`** - Updates a production server
 - **`script/setup_server`** - First-time production server setup
 
@@ -300,7 +304,7 @@ Do not copy all of `.env.example` for local use: leave out `RAILS_ENV`, `DATABAS
 
 If the OAuth app is External and in Testing status, refresh tokens expire after 7 days.
 
-**Production:** set the same variables on the server, plus `SECRET_KEY_BASE`. Keep a copy in a password manager.
+**Production:** the server gets a copy of the local `.env`, plus its own `SECRET_KEY_BASE`. Keep a copy in a password manager.
 
 ---
 
@@ -483,8 +487,9 @@ Full guide: `PRODUCTION_DEPLOYMENT.md`.
 
 Production is an Ubuntu server (24.04 or 26.04) reached by IP address: Nginx (HTTPS and basic auth) → Puma on `127.0.0.1:3000`, plus `bin/jobs`, with PostgreSQL on the same machine. The app has no login of its own, so Puma must never be reachable directly.
 
-- **First setup:** `./script/setup_server` on the server, as a non-root user with sudo
-- **Updates:** `./deploy.sh` on the server. It pulls `main`, installs gems, runs `db:prepare`, restarts the `puma` and `solid-queue` services and checks they are running
+- **First setup:** `./script/remote_setup` on your Mac. It creates the `deploy` user, clones `main`, copies `.env` if the server has none, and runs `script/setup_server`
+- **Updates:** `./script/remote_deploy` on your Mac: deploy code, update settings, or both. Code deploys run `deploy.sh`, which pulls `main`, installs gems, runs `db:prepare`, restarts the `puma` and `solid-queue` services and checks they are running
+- **Settings:** updating them replaces the server's `.env` with the local one, keeping the server's `SECRET_KEY_BASE` and saving `.env.backup`. The server shares the local Drive folder and sheet
 - **Certificate:** Let's Encrypt IP certificate, lasting about 6 days and renewed by Certbot's timer
 
 **Force Push Recovery:**
@@ -623,8 +628,7 @@ bin/rails db:schema:load:queue
 
 **Solutions:**
 1. Run `bin/rails google:authorize` locally to save a new refresh token to `.env`
-2. Update `GOOGLE_OAUTH_REFRESH_TOKEN` on the production server
-3. Restart the server and job workers
+2. Run `./script/remote_deploy` and choose "Update settings". It restarts the services
 
 **Problem:** Production can't authorize (no browser)
 

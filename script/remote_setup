@@ -1,0 +1,130 @@
+#!/usr/bin/env bash
+#
+# Sets up a new server from your Mac, using SSH password login. Safe to run again.
+#   ./script/remote_setup
+#
+# The server downloads 'main' from GitHub, so push changes you want it to have.
+# See PRODUCTION_DEPLOYMENT.md.
+
+set -euo pipefail
+
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+# shellcheck source=script/lib/remote.sh
+. script/lib/remote.sh
+
+# Runs on the server as root
+CREATE_USER_SCRIPT=$(cat <<'REMOTE'
+set -euo pipefail
+user="$1"
+
+. /etc/os-release
+if [[ "$ID" != ubuntu || ! "$VERSION_ID" =~ ^(24|26)\.04$ ]]; then
+  echo "ERROR: This needs Ubuntu 24.04 or 26.04. Found: $PRETTY_NAME" >&2
+  exit 1
+fi
+
+if id "$user" >/dev/null 2>&1; then
+  echo "  User '$user' already exists."
+else
+  adduser --disabled-password --gecos "" "$user"
+fi
+usermod -aG sudo "$user"
+
+# Only asks when there is no password yet, so an existing one is never changed.
+# This also covers an earlier run that stopped before the password was set.
+if [[ "$(passwd -S "$user" | awk '{print $2}')" == P ]]; then
+  echo "  '$user' has a password. It was not changed."
+else
+  echo "  Choose a password for '$user'. Make it long and random, different for each server,"
+  echo "  and save it in your password manager. It also works for SSH login."
+  attempt=1
+  until passwd "$user"; do
+    attempt=$((attempt + 1))
+    if [[ $attempt -gt 3 ]]; then
+      echo "ERROR: No password was set. Run the setup again." >&2
+      exit 1
+    fi
+  done
+fi
+REMOTE
+)
+
+# Runs on the server as the deploy user
+GET_CODE_SCRIPT=$(cat <<'REMOTE'
+set -euo pipefail
+repo="$1"
+dir="$HOME/$2"
+
+if ! command -v git >/dev/null; then
+  echo "  Installing Git. sudo may ask for your password."
+  sudo apt-get update
+  sudo apt-get install -y git
+fi
+
+if [[ -d "$dir/.git" ]]; then
+  cd "$dir"
+  git checkout -q main
+  git pull --ff-only origin main
+else
+  git clone --branch main "$repo" "$dir"
+  cd "$dir"
+fi
+echo "  Code on the server: $(git log -1 --format='%h %s')"
+REMOTE
+)
+
+copy_env_if_missing() {
+  step "Copying $LOCAL_ENV"
+  local state
+  state=$(ssh_run "$APP_USER@$SERVER_IP" "if [ -s $APP_DIR_NAME/.env ]; then echo present; else echo missing; fi") ||
+    die "Could not check for $LOCAL_ENV on the server."
+  case "$state" in
+    present)
+      say "The server already has a .env. It was not changed."
+      say "To replace it, run ./script/remote_deploy and choose 'Update settings'."
+      ;;
+    missing)
+      upload_env .env.upload
+      ssh_run "$APP_USER@$SERVER_IP" "mv $APP_DIR_NAME/.env.upload $APP_DIR_NAME/.env" ||
+        die "Could not save .env on the server."
+      say "Copied."
+      ;;
+    *) die "Unexpected reply from the server while checking for .env." ;;
+  esac
+}
+
+# From your Mac, so this also shows whether port 443 is open to the internet
+check_from_mac() {
+  step "Checking the site from your Mac"
+  local status
+  status=$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' "https://$SERVER_IP/") ||
+    die "The server is set up, but your Mac could not reach https://$SERVER_IP/. Check that port 443 is open in your hosting provider's firewall."
+  [[ "$status" == 401 ]] || die "Expected the site to ask for a password (401), but it returned $status."
+  say "The site is reachable and asks for a password."
+}
+
+main() {
+  step "Server"
+  check_local_env
+  ask_server_ip
+
+  step "Creating the '$APP_USER' user"
+  connect root
+  run_script root "$CREATE_USER_SCRIPT" "$APP_USER" || die "Could not create the '$APP_USER' user. See the message above."
+
+  step "Downloading the code"
+  connect "$APP_USER"
+  run_script "$APP_USER" "$GET_CODE_SCRIPT" "$REPO_URL" "$APP_DIR_NAME" || die "Could not download the code. See the message above."
+
+  copy_env_if_missing
+
+  step "Setting up the server. sudo asks for the password of $APP_USER."
+  ssh_run -t "$APP_USER@$SERVER_IP" "cd $APP_DIR_NAME && ./script/setup_server $SERVER_IP" ||
+    die "Setup did not finish. Fix the problem shown above, then run this again."
+
+  check_from_mac
+
+  printf '\nDone. Open https://%s and sign in. Then upload a test invoice.\n' "$SERVER_IP"
+}
+
+main "$@"; exit
