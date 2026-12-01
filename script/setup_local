@@ -322,14 +322,15 @@ capture GOOGLE_OAUTH_CLIENT_SECRET "Paste the client secret:" secret
 warn "External apps in Testing: the Google login expires after 7 days."
 pause
 
-stage "Test Drive folder and sheet"
-say "Use test ones, not your real invoice records."
+stage "Drive folder and sheet"
+say "A server set up from this Mac gets a copy of $ENV_FILE, so it uses these too."
+say "Anything you upload here is added to them."
 open_url "https://drive.google.com"
-step "Create a test folder and open it."
+step "Open the folder for invoice images, or create one."
 capture GOOGLE_DRIVE_FOLDER_ID "Paste the folder's web address or ID:" visible
 open_url "https://sheets.google.com"
-step "Create a blank sheet. Name its tab Sheet1 (no space)."
-step "Type these headers in row 1, columns A to I:"
+step "Open your invoice sheet, or create one. Its tab must be named Sheet1 (no space)."
+step "In a new sheet, type these headers in row 1, columns A to I:"
 note "Date | Particulars | Type | Classification | Description"
 note "Amount (INR) | Amount (USD) | Mode of Transaction | Receipt URL"
 capture GOOGLE_SHEET_ID "Paste the sheet's web address or ID:" visible
@@ -338,7 +339,7 @@ stage "Google login"
 if [[ -n "$(_existing GOOGLE_OAUTH_REFRESH_TOKEN || true)" ]] && ! confirm "A Google login is already saved. Sign in again? (Do this if you changed the client or account.)"; then
   say "Keeping the saved login."
 else
-  step "A browser will open. Choose the account that owns the test folder and sheet."
+  step "A browser will open. Choose the account that owns the folder and sheet."
   step "If Google says the app is unverified, check the app name, then continue."
   step "Allow both Drive and Sheets access."
   pause "Press Enter to start signing in."
@@ -354,7 +355,7 @@ say "All six settings are saved."
 step "Restart any server or job worker that is already running."
 step "Terminal 1:  bin/rails server -b 127.0.0.1"
 step "Terminal 2:  bin/jobs"
-step "Open http://localhost:3000, upload a test invoice, then click Save & Upload."
+step "Open http://localhost:3000, upload a test invoice, then click Save & Upload. Delete the test file and row afterwards."
 step "Check that the image is in the Drive folder and a new row is in the sheet."
 pause
 

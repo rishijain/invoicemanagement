@@ -1,43 +1,17 @@
 # Environment Configuration Guide
 
-This app uses environment variables to configure Google Drive, Google Sheets, and Anthropic API settings. This allows you to use different values for development and production.
+The app reads its settings from `.env` in the project root. Git ignores this file.
 
-## Development Setup
+## Local Setup
 
-1. **Copy the example file:**
-   ```bash
-   cp .env.example .env
-   ```
+`./script/setup_local` walks you through creating it. To do it by hand:
 
-2. **Edit `.env` with your development values:**
-   ```bash
-   nano .env
-   ```
+1. Copy the example file: `cp .env.example .env`
+2. Fill in your values. See [How to Get These Values](#how-to-get-these-values).
+3. Get the refresh token. See [Google Sign-in](#google-sign-in).
+4. Restart `bin/rails server` and `bin/jobs`.
 
-3. **Fill in your credentials:**
-   ```env
-   # Anthropic API
-   ANTHROPIC_API_KEY=sk-ant-api03-YOUR-DEV-KEY
-
-   # Google Drive Configuration (Development folder)
-   GOOGLE_DRIVE_FOLDER_ID=your-dev-folder-id
-
-   # Google Sheets Configuration (Development sheet)
-   GOOGLE_SHEET_ID=your-dev-sheet-id
-
-   # Google OAuth Credentials
-   GOOGLE_OAUTH_CLIENT_ID=your-client-id.apps.googleusercontent.com
-   GOOGLE_OAUTH_CLIENT_SECRET=your-client-secret
-   ```
-
-4. **Restart your Rails server and jobs:**
-   ```bash
-   # Terminal 1
-   bin/rails server
-
-   # Terminal 2
-   bin/jobs
-   ```
+If you also deploy from this Mac, the server gets a copy of this file. Use the Drive folder and sheet you want the server to use. The sheet's tab must be named `Sheet1`.
 
 ## Production Setup
 
