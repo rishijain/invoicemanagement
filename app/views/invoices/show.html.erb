@@ -29,8 +29,8 @@
         <br>
         <%= select_tag "invoice[extracted_data][type]",
             options_for_select(
-              ['Business Expense', 'Personal', 'Reimbursement', 'Other'],
-              @invoice.extracted_data['type']
+              ['debit', 'Business Expense', 'Personal', 'Reimbursement', 'Other'],
+              @invoice.extracted_data['type'] || 'debit'
             ),
             style: "width: 100%; padding: 8px; margin-top: 5px; font-size: 14px;" %>
       </div>

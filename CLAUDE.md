@@ -16,7 +16,7 @@ A Rails app that reads invoice and receipt images with Claude, lets the user che
 ## Pipeline
 
 1. `InvoicesController#create` saves the invoice and image, then runs `InvoiceParser#parse`. On failure it saves `error_message` and redirects to the upload form.
-2. The show page displays an editable form.
+2. The show page displays an editable form. The invoice stays `status: pending` until it is saved.
 3. `InvoicesController#update` saves the edits and enqueues `DriveUploadJob`.
 4. `DriveUploadJob` uploads the image, then enqueues `SheetUpdateJob`.
 5. `SheetUpdateJob` appends the row and marks the invoice completed.
@@ -53,7 +53,9 @@ One `invoices` table (see `db/schema.rb`) with an attached `image`.
 - Results: `google_drive_url`, `google_drive_file_id`, `google_sheet_row_number`, `google_sheet_url`
 - `error_message`, `processed_at`
 
-Status helpers and scopes are in `app/models/invoice.rb`.
+`/invoices` lists all invoices, filterable by `Invoice#progress`.
+
+Status helpers, `progress` and scopes are in `app/models/invoice.rb`.
 
 ## Google APIs
 

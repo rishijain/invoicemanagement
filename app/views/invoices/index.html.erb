@@ -1,0 +1,56 @@
+<h1>Invoices</h1>
+
+<p><%= link_to "Upload an Invoice", new_invoice_path %></p>
+
+<p>
+  <%= link_to "All (#{@total})", invoices_path, style: ("font-weight: bold;" unless @filter) %>
+  <% Invoice::PROGRESS_LABELS.each do |key, label| %>
+    <% if @counts[key] %>
+      | <%= link_to "#{label} (#{@counts[key]})", invoices_path(progress: key), style: ("font-weight: bold;" if @filter == key) %>
+    <% end %>
+  <% end %>
+</p>
+
+<% if @invoices.empty? %>
+  <p>No invoices to show.</p>
+<% else %>
+  <table border="1" cellpadding="8" style="border-collapse: collapse; width: 100%; text-align: left;">
+    <thead>
+      <tr>
+        <th>ID</th>
+        <th>Uploaded on</th>
+        <th>Invoice date</th>
+        <th>Particulars</th>
+        <th>Amount</th>
+        <th>Status</th>
+        <th>Links</th>
+      </tr>
+    </thead>
+    <tbody>
+      <% @invoices.each do |invoice| %>
+        <% data = invoice.extracted_data || {} %>
+        <tr id="<%= dom_id(invoice) %>">
+          <td><%= invoice.id %></td>
+          <td><%= invoice.created_at.strftime("%-d-%b-%Y") %></td>
+          <td><%= data["date"] %></td>
+          <td><%= data["particulars"] %></td>
+          <td>
+            <% if data["amount_inr"].present? %>INR <%= data["amount_inr"] %><% end %>
+            <% if data["amount_usd"].present? %>USD <%= data["amount_usd"] %><% end %>
+          </td>
+          <td>
+            <strong><%= Invoice::PROGRESS_LABELS[invoice.progress] %></strong>
+            <% if invoice.progress.end_with?("_failed") && invoice.error_message.present? %>
+              <br><small style="color: #a00;" title="<%= invoice.error_message %>"><%= truncate(invoice.error_message, length: 120) %></small>
+            <% end %>
+          </td>
+          <td>
+            <% if invoice.parsing_completed? %><%= link_to "View", invoice_path(invoice) %><% end %>
+            <% if invoice.google_drive_url.present? %><%= link_to "Drive", invoice.google_drive_url, target: "_blank", rel: "noopener" %><% end %>
+            <% if invoice.google_sheet_url.present? %><%= link_to "Sheet", invoice.google_sheet_url, target: "_blank", rel: "noopener" %><% end %>
+          </td>
+        </tr>
+      <% end %>
+    </tbody>
+  </table>
+<% end %>

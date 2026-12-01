@@ -1,11 +1,19 @@
 class InvoicesController < ApplicationController
+  def index
+    invoices = Invoice.order(created_at: :desc).to_a
+    @counts = invoices.map(&:progress).tally
+    @total = invoices.size
+    @filter = params[:progress].presence_in(Invoice::PROGRESS_LABELS.keys.map(&:to_s))&.to_sym
+    @invoices = @filter ? invoices.select { |invoice| invoice.progress == @filter } : invoices
+  end
+
   def new
     @invoice = Invoice.new
   end
 
   def create
     @invoice = Invoice.new(invoice_params)
-    @invoice.status = "processing"
+    @invoice.status = "pending" # becomes "processing" once the user clicks Save & Upload
 
     if @invoice.save
       begin

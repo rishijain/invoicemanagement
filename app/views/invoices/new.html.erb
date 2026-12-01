@@ -1,5 +1,7 @@
 <h1>Upload Invoice or Receipt</h1>
 
+<p><%= link_to "View all invoices", invoices_path %></p>
+
 <% if @invoice.errors.any? %>
   <div style="color: red; margin-bottom: 20px;">
     <h3><%= pluralize(@invoice.errors.count, "error") %> prevented this invoice from being saved:</h3>

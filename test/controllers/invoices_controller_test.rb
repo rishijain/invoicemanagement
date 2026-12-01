@@ -18,6 +18,21 @@ class InvoicesControllerTest < ActionDispatch::IntegrationTest
     })
   end
 
+  # Test GET #index
+  test "should list invoices with their progress and filter them" do
+    image = -> { fixture_file_upload("test_invoice.png", "image/png") }
+    uploaded = Invoice.create!(image: image.call, parsing_status: "completed", sheet_update_status: "completed", status: "completed")
+    unread = Invoice.create!(image: image.call, parsing_status: "failed", status: "processing", error_message: "LLM returned invalid JSON")
+
+    get invoices_url
+    assert_response :success
+    assert_select "tr##{ActionView::RecordIdentifier.dom_id(uploaded)}", /Added to sheet/
+    assert_select "tr##{ActionView::RecordIdentifier.dom_id(unread)}", /Reading failed\s+LLM returned invalid JSON/
+
+    get invoices_url(progress: "reading_failed")
+    assert_select "tbody tr", 1
+  end
+
   # Test GET #new
   test "should get new invoice form" do
     get new_invoice_url
@@ -35,7 +50,7 @@ class InvoicesControllerTest < ActionDispatch::IntegrationTest
 
     invoice = Invoice.last
     assert invoice.image.attached?, "Image should be attached"
-    assert_equal "processing", invoice.status
+    assert_equal "pending", invoice.status
     assert_equal "completed", invoice.parsing_status
     assert_not_empty invoice.extracted_data
     assert_redirected_to invoice_path(invoice)
@@ -65,6 +80,17 @@ class InvoicesControllerTest < ActionDispatch::IntegrationTest
     get invoice_url(invoice)
     assert_response :success
     assert_select "input[value=?]", "Test Vendor"
+  end
+
+  test "should select debit in the type dropdown" do
+    invoice = Invoice.create!(
+      image: fixture_file_upload("test_invoice.png", "image/png"),
+      parsing_status: "completed",
+      extracted_data: { "type" => "debit" }
+    )
+
+    get invoice_url(invoice)
+    assert_select "select[name=?] option[selected][value=?]", "invoice[extracted_data][type]", "debit"
   end
 
   # Test PATCH #update

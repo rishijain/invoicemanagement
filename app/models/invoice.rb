@@ -39,6 +39,29 @@ class Invoice < ApplicationRecord
   scope :ready_for_sheet_update, -> { where(drive_upload_status: "completed", sheet_update_status: "pending") }
   scope :fully_completed, -> { where(sheet_update_status: "completed", status: "completed") }
 
+  # Where an invoice stands, as shown on the list page
+  PROGRESS_LABELS = {
+    in_sheet: "Added to sheet",
+    needs_review: "Needs review",
+    uploading: "Uploading",
+    reading_failed: "Reading failed",
+    drive_failed: "Drive upload failed",
+    sheet_failed: "Sheet update failed",
+    not_read: "Not read"
+  }.freeze
+
+  # Based mainly on the step columns, because a failed read doesn't set the overall status
+  def progress
+    if sheet_update_completed? then :in_sheet
+    elsif parsing_failed? then :reading_failed
+    elsif drive_upload_failed? then :drive_failed
+    elsif sheet_update_failed? then :sheet_failed
+    elsif !parsing_completed? then :not_read
+    elsif status_pending? then :needs_review
+    else :uploading
+    end
+  end
+
   # Helper methods
   def mark_parsing_complete!(data)
     update!(
