@@ -1,0 +1,55 @@
+/* Design A: Ledger. Paper, ink and ruled lines. System fonts only. */
+* { box-sizing: border-box; }
+body { margin: 0; padding: 32px 16px; background: #e8dfcc; color: #2b2118; font: 17px/1.5 "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; }
+.shell { max-width: 1040px; margin: 0 auto; background: #fdf9ef; border: 1px solid #b9a98a; padding: 32px 48px 48px; }
+header { text-align: center; border-bottom: 3px double #7a1f1f; padding-bottom: 12px; margin-bottom: 28px; }
+.brand { margin: 0; font-size: 15px; letter-spacing: 0.3em; text-transform: uppercase; color: #5c4d3c; }
+header nav { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 32px; margin-top: 6px; }
+h1 { font-size: 34px; font-weight: normal; text-align: center; margin: 0 0 20px; }
+h2 { font-size: 21px; font-weight: normal; font-style: italic; margin: 24px 0 4px; }
+a { color: #7a1f1f; }
+a[aria-current="page"] { font-weight: bold; text-decoration-thickness: 3px; }
+:focus-visible, input[type=file]:focus-visible::file-selector-button { outline: 3px solid #1d4f91; outline-offset: 2px; }
+.intro, small { color: #5c4d3c; }
+.notice { border: 1px solid #2f5d34; border-left-width: 6px; background: #eef2df; color: #23451f; padding: 12px 16px; max-width: 680px; margin: 0 auto; }
+.page-review main, .page-upload main { max-width: 720px; margin: 0 auto; }
+
+.field { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 2px 20px; align-items: baseline; padding: 12px 0; border-bottom: 1px solid #d8cbb0; }
+.field label { font-style: italic; }
+.field small { grid-column: 2; font-size: 14px; }
+input[type=text], input[type=number], select, textarea { width: 100%; min-width: 0; font: inherit; color: #2b2118; background: transparent; border: 0; border-bottom: 2px solid #7d6c52; border-radius: 0; padding: 4px 2px; }
+textarea { resize: vertical; }
+button, .secondary { font: inherit; padding: 10px 22px; cursor: pointer; border: 2px solid #7a1f1f; border-radius: 2px; }
+.primary { background: #7a1f1f; color: #fdf9ef; }
+.secondary { background: #fdf9ef; color: #7a1f1f; text-decoration: none; text-align: center; }
+.actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; justify-content: center; }
+
+.upload { border: 1px solid #b9a98a; outline: 1px solid #b9a98a; outline-offset: 4px; padding: 32px; text-align: center; }
+.upload .field { display: block; border: 0; padding: 0 0 24px; }
+.upload input { display: block; margin: 12px auto 0; max-width: 100%; font: inherit; }
+input::file-selector-button { font: inherit; background: #fdf9ef; color: #2b2118; border: 1px solid #7d6c52; padding: 6px 12px; margin-right: 10px; }
+
+.filters { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 20px; margin-bottom: 24px; font-size: 15px; }
+table { width: 100%; border-collapse: collapse; font-size: 15px; font-variant-numeric: tabular-nums; }
+th { text-align: left; font-weight: normal; font-style: italic; border-bottom: 3px double #2b2118; padding: 6px 8px; }
+td { vertical-align: top; border-bottom: 1px solid #d8cbb0; padding: 10px 8px; }
+.money { display: block; white-space: nowrap; }
+.status-reading_failed, .status-drive_failed, .status-sheet_failed, .error { color: #8f1d14; }
+.status-in_sheet { color: #23451f; }
+.error { margin: 4px 0 0; font-size: 14px; font-style: italic; }
+td a { display: inline-block; margin-right: 8px; }
+
+@media (max-width: 700px) {
+  body { padding: 0; background: #fdf9ef; }
+  .shell { border: 0; padding: 20px 16px 32px; }
+  h1 { font-size: 27px; }
+  .field { grid-template-columns: minmax(0, 1fr); }
+  .field small { grid-column: 1; }
+  .actions > * { width: 100%; }
+  .upload { padding: 24px 12px; }
+  table, tbody, tr, td { display: block; }
+  thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  tr { border-top: 3px double #7a1f1f; padding: 8px 0; }
+  td { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 8px; border: 0; padding: 3px 0; }
+  td::before { content: attr(data-label); font-style: italic; color: #5c4d3c; }
+}

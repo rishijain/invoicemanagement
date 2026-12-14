@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Review Invoice Data - Design B</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="page-review">
+<div class="shell">
+<header>
+<p class="brand">Invoicemanager</p>
+<nav aria-label="Main">
+<a href="upload.html">Upload an Invoice</a>
+<a href="list.html">View all invoices</a>
+</nav>
+</header>
+<main>
+<h1>Review Invoice Data</h1>
+<p class="notice" role="status">Invoice uploaded and processed successfully! Please review the extracted data.</p>
+<h2>Extracted Data</h2>
+<p class="intro">Review and correct the information below, then click Save to upload to Google Drive and Sheets.</p>
+<form class="review" action="#">
+<fieldset>
+<legend>Invoice</legend>
+<div class="field f-date">
+<label for="date">Date:</label>
+<input type="text" id="date" name="date" value="12-Dec-2026" aria-describedby="date-hint">
+<small id="date-hint">Format: DD-MMM-YYYY (e.g., 1-Apr-2025)</small>
+</div>
+<div class="field f-particulars">
+<label for="particulars">Particulars (Vendor/Merchant):</label>
+<input type="text" id="particulars" name="particulars" value="Blue Heron Stationers">
+</div>
+</fieldset>
+<fieldset>
+<legend>Category</legend>
+<div class="field f-type">
+<label for="type">Type:</label>
+<select id="type" name="type"><option selected>debit</option><option>Business Expense</option><option>Personal</option><option>Reimbursement</option><option>Other</option></select>
+</div>
+<div class="field f-classification">
+<label for="classification">Classification:</label>
+<input type="text" id="classification" name="classification" value="Office Supplies" aria-describedby="classification-hint">
+<small id="classification-hint">e.g., Travel, Office Supplies, Meals, etc.</small>
+</div>
+<div class="field f-description">
+<label for="description">Description:</label>
+<textarea id="description" name="description" rows="3">Notebooks, printer paper and a box of pens</textarea>
+</div>
+</fieldset>
+<fieldset>
+<legend>Amount and payment</legend>
+<div class="field f-amount_inr">
+<label for="amount_inr">Amount (INR):</label>
+<input type="number" id="amount_inr" name="amount_inr" value="1840.00" step="0.01">
+</div>
+<div class="field f-amount_usd">
+<label for="amount_usd">Amount (USD):</label>
+<input type="number" id="amount_usd" name="amount_usd" value="" step="0.01">
+</div>
+<div class="field f-mode">
+<label for="mode">Mode of Transaction:</label>
+<select id="mode" name="mode"><option>rishi paid for it</option><option>rupali paid for it</option><option selected>paid via company account</option></select>
+</div>
+</fieldset>
+<div class="actions">
+<button type="submit" class="primary">Save &amp; Upload to Google Drive/Sheets</button>
+<a class="secondary" href="upload.html">Upload Another Invoice</a>
+</div>
+</form>
+</main>
+</div>
+</body>
+</html>

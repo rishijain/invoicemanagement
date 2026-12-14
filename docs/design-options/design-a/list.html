@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Invoices - Design A</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="page-list">
+<div class="shell">
+<header>
+<p class="brand">Invoicemanager</p>
+<nav aria-label="Main">
+<a href="upload.html">Upload an Invoice</a>
+<a href="list.html" aria-current="page">View all invoices</a>
+</nav>
+</header>
+<main>
+<h1>Invoices</h1>
+<nav class="filters" aria-label="Filter by status">
+<a href="list.html" aria-current="page">All (9)</a>
+<a href="#">Added to sheet (3)</a>
+<a href="#">Needs review (1)</a>
+<a href="#">Uploading (1)</a>
+<a href="#">Reading failed (1)</a>
+<a href="#">Drive upload failed (1)</a>
+<a href="#">Sheet update failed (1)</a>
+<a href="#">Not read (1)</a>
+</nav>
+<table>
+<thead><tr><th scope="col">ID</th><th scope="col">Uploaded on</th><th scope="col">Invoice date</th><th scope="col">Particulars</th><th scope="col">Amount</th><th scope="col">Status</th><th scope="col">Links</th></tr></thead>
+<tbody>
+<tr><td data-label="ID"><div>118</div></td><td data-label="Uploaded on"><div>14-Dec-2026</div></td><td data-label="Invoice date"><div>12-Dec-2026</div></td><td data-label="Particulars"><div>Blue Heron Stationers</div></td><td data-label="Amount"><div><span class="money">INR 1840.00</span></div></td><td data-label="Status"><div><strong class="status status-needs_review"><span aria-hidden="true">●</span> Needs review</strong></div></td><td data-label="Links"><div><a href="review.html">View</a></div></td></tr>
+<tr><td data-label="ID"><div>117</div></td><td data-label="Uploaded on"><div>14-Dec-2026</div></td><td data-label="Invoice date"><div>11-Dec-2026</div></td><td data-label="Particulars"><div>Nimbus Cloud Hosting</div></td><td data-label="Amount"><div><span class="money">USD 49.00</span></div></td><td data-label="Status"><div><strong class="status status-uploading"><span aria-hidden="true">↑</span> Uploading</strong></div></td><td data-label="Links"><div><a href="review.html">View</a> <a href="#">Drive</a></div></td></tr>
+<tr><td data-label="ID"><div>116</div></td><td data-label="Uploaded on"><div>13-Dec-2026</div></td><td data-label="Invoice date"><div></div></td><td data-label="Particulars"><div></div></td><td data-label="Amount"><div></div></td><td data-label="Status"><div><strong class="status status-not_read"><span aria-hidden="true">○</span> Not read</strong></div></td><td data-label="Links"><div></div></td></tr>
+<tr><td data-label="ID"><div>115</div></td><td data-label="Uploaded on"><div>12-Dec-2026</div></td><td data-label="Invoice date"><div></div></td><td data-label="Particulars"><div></div></td><td data-label="Amount"><div></div></td><td data-label="Status"><div><strong class="status status-reading_failed"><span aria-hidden="true">✕</span> Reading failed</strong><p class="error">Could not read the image: the total amount is not legible.</p></div></td><td data-label="Links"><div></div></td></tr>
+<tr><td data-label="ID"><div>114</div></td><td data-label="Uploaded on"><div>10-Dec-2026</div></td><td data-label="Invoice date"><div>9-Dec-2026</div></td><td data-label="Particulars"><div>Copper Kettle Cafe</div></td><td data-label="Amount"><div><span class="money">INR 620.00</span></div></td><td data-label="Status"><div><strong class="status status-drive_failed"><span aria-hidden="true">✕</span> Drive upload failed</strong><p class="error">Drive upload failed: the request timed out.</p></div></td><td data-label="Links"><div><a href="review.html">View</a></div></td></tr>
+<tr><td data-label="ID"><div>113</div></td><td data-label="Uploaded on"><div>8-Dec-2026</div></td><td data-label="Invoice date"><div>7-Dec-2026</div></td><td data-label="Particulars"><div>Quillfeather Software</div></td><td data-label="Amount"><div><span class="money">INR 8350.00</span> <span class="money">USD 99.00</span></div></td><td data-label="Status"><div><strong class="status status-sheet_failed"><span aria-hidden="true">✕</span> Sheet update failed</strong><p class="error">Sheet update failed: the service was unavailable (503).</p></div></td><td data-label="Links"><div><a href="review.html">View</a> <a href="#">Drive</a></div></td></tr>
+<tr><td data-label="ID"><div>112</div></td><td data-label="Uploaded on"><div>5-Dec-2026</div></td><td data-label="Invoice date"><div>4-Dec-2026</div></td><td data-label="Particulars"><div>Tamarind Cabs</div></td><td data-label="Amount"><div><span class="money">INR 412.50</span></div></td><td data-label="Status"><div><strong class="status status-in_sheet"><span aria-hidden="true">✓</span> Added to sheet</strong></div></td><td data-label="Links"><div><a href="review.html">View</a> <a href="#">Drive</a> <a href="#">Sheet</a></div></td></tr>
+<tr><td data-label="ID"><div>111</div></td><td data-label="Uploaded on"><div>3-Dec-2026</div></td><td data-label="Invoice date"><div>2-Dec-2026</div></td><td data-label="Particulars"><div>Lantern Print Works</div></td><td data-label="Amount"><div><span class="money">INR 2975.00</span></div></td><td data-label="Status"><div><strong class="status status-in_sheet"><span aria-hidden="true">✓</span> Added to sheet</strong></div></td><td data-label="Links"><div><a href="review.html">View</a> <a href="#">Drive</a> <a href="#">Sheet</a></div></td></tr>
+<tr><td data-label="ID"><div>110</div></td><td data-label="Uploaded on"><div>1-Dec-2026</div></td><td data-label="Invoice date"><div>30-Nov-2026</div></td><td data-label="Particulars"><div>Orbit Domain Registry</div></td><td data-label="Amount"><div><span class="money">USD 14.99</span></div></td><td data-label="Status"><div><strong class="status status-in_sheet"><span aria-hidden="true">✓</span> Added to sheet</strong></div></td><td data-label="Links"><div><a href="review.html">View</a> <a href="#">Drive</a> <a href="#">Sheet</a></div></td></tr>
+</tbody>
+</table>
+</main>
+</div>
+</body>
+</html>
