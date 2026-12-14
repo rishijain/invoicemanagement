@@ -1,4 +1,7 @@
 class InvoicesController < ApplicationController
+  # Keeps a slow or hanging Drive call from holding up reading the invoice
+  DRIVE_UPLOAD_TIMEOUT = 30 # seconds
+
   def index
     invoices = Invoice.order(created_at: :desc).to_a
     @counts = invoices.map(&:progress).tally
@@ -16,6 +19,9 @@ class InvoicesController < ApplicationController
     @invoice.status = "pending" # becomes "processing" once the user clicks Save & Upload
 
     if @invoice.save
+      # The image goes to Drive first, so it is kept even if reading fails
+      drive_uploaded = upload_to_drive(@invoice)
+
       begin
         # Parse invoice immediately (synchronous)
         parser = InvoiceParser.new(@invoice)
@@ -27,7 +33,10 @@ class InvoicesController < ApplicationController
           parsing_status: "completed"
         )
 
-        redirect_to invoice_path(@invoice), notice: "Invoice uploaded and processed successfully! Please review the extracted data."
+        notice = "Invoice uploaded and processed successfully! Please review the extracted data."
+        notice += " The Google Drive upload failed and will be retried when you save." unless drive_uploaded
+
+        redirect_to invoice_path(@invoice), notice: notice
       rescue StandardError => e
         @invoice.update(
           parsing_status: "failed",
@@ -64,6 +73,15 @@ class InvoicesController < ApplicationController
   end
 
   private
+
+  # A failure here is not fatal: the drive status stays pending and DriveUploadJob uploads after save
+  def upload_to_drive(invoice)
+    DriveUploader.new(invoice).upload(timeout: DRIVE_UPLOAD_TIMEOUT)
+    true
+  rescue StandardError => e
+    Rails.logger.warn "⚠️ Drive upload failed for invoice ##{invoice.id}: #{e.class}: #{e.message}"
+    false
+  end
 
   def invoice_params
     params.require(:invoice).permit(:image)

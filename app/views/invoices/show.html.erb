@@ -77,11 +77,18 @@
       </div>
     <% end %>
 
-    <% if @invoice.google_drive_url.present? %>
+    <% if @invoice.sheet_update_completed? || @invoice.google_drive_url.present? %>
       <div style="margin-top: 20px; padding: 15px; background-color: #d1ecf1; border-radius: 4px;">
-        <strong>Status:</strong> Uploaded to Google Drive and Sheets ✅
+        <strong>Status:</strong>
+        <% if @invoice.sheet_update_completed? %>
+          Uploaded to Google Drive and Sheets ✅
+        <% else %>
+          Image saved to Google Drive. Not added to Google Sheets yet.
+        <% end %>
         <br>
-        <a href="<%= @invoice.google_drive_url %>" target="_blank" style="color: #0056b3;">View on Google Drive</a>
+        <% if @invoice.google_drive_url.present? %>
+          <a href="<%= @invoice.google_drive_url %>" target="_blank" style="color: #0056b3;">View on Google Drive</a>
+        <% end %>
         <% if @invoice.google_sheet_url.present? %>
           | <a href="<%= @invoice.google_sheet_url %>" target="_blank" style="color: #0056b3;">View in Google Sheets</a>
         <% end %>

@@ -1,27 +1,30 @@
 # Invoice Manager - Technical Documentation
 
-A Rails app that reads invoice and receipt images with Claude, lets the user check the data, then uploads the image to Google Drive and appends a row to a Google Sheet.
+A Rails app that saves invoice and receipt images to Google Drive, reads them with Claude, lets the user check the data, then appends a row to a Google Sheet.
 
 **Stack:** Rails 8.1, Ruby 3.4.13, PostgreSQL (16 locally), Solid Queue, Active Storage (local disk), Anthropic API, Google Drive and Sheets APIs.
 
 ## Important notes
 
 - **Parsing is synchronous.** `InvoiceParser` runs inside the controller. There is no parsing job.
-- **The user reviews data before upload.** Background jobs run only after **Save & Upload**.
+- **The image goes to Drive before any review.** It is uploaded as soon as it is received and stays there, even if reading fails or the user never saves.
+- **The user reviews data before the sheet row is added.** Background jobs run only after **Save & Upload**.
 - **Google uses OAuth** with a refresh token, not a service account.
 - **All secrets come from environment variables (`.env`).** Rails encrypted credentials are not used. Never read, print or commit real values.
-- **The server shares the local `.env`**, including the Drive folder and sheet. Test uploads add real rows.
+- **The server shares the local `.env`**, including the Drive folder and sheet. Test uploads add real Drive files, and saving them adds real rows.
 - **The app has no login.** In production, Nginx basic auth protects it, so Puma must never be reachable directly.
 
 ## Pipeline
 
-1. `InvoicesController#create` saves the invoice and image, then runs `InvoiceParser#parse`. On failure it saves `error_message` and redirects to the upload form.
+1. `InvoicesController#create` saves the invoice and image, uploads the image to Drive (`DriveUploader`), then runs `InvoiceParser#parse`. Both happen inside the request.
+   - The Drive upload is limited to 30 seconds. If it fails, parsing still runs, `drive_upload_status` stays `pending` and the review page says so.
+   - If parsing fails, it saves `error_message` and redirects to the upload form. The Drive file and its link are kept.
 2. The show page displays an editable form. The invoice stays `status: pending` until it is saved.
 3. `InvoicesController#update` saves the edits and enqueues `DriveUploadJob`.
-4. `DriveUploadJob` uploads the image, then enqueues `SheetUpdateJob`.
+4. `DriveUploadJob` uploads the image only if it isn't in Drive yet, then enqueues `SheetUpdateJob`.
 5. `SheetUpdateJob` appends the row and marks the invoice completed.
 
-`DriveUploadJob` skips invoices whose parsing isn't complete. Both jobs skip work already marked complete, and use `retry_on StandardError` with 3 attempts.
+`DriveUploadJob` skips invoices whose parsing isn't complete. Both jobs do nothing for an invoice already in the sheet, and use `retry_on StandardError` with 3 attempts. `SheetUpdateJob` holds a row lock while appending, so two jobs for one invoice add one row.
 
 ## Parsing and business rules
 
@@ -59,7 +62,7 @@ Status helpers, `progress` and scopes are in `app/models/invoice.rb`.
 
 ## Google APIs
 
-- Drive: uploads to `GOOGLE_DRIVE_FOLDER_ID`, named `<date> - <vendor> - Invoice <id>.jpg` (always `.jpg`, whatever the image type)
+- Drive: uploads to `GOOGLE_DRIVE_FOLDER_ID`, named `Invoice <id> - <random UUID>.jpg` (always `.jpg`, whatever the image type). The app never renames or deletes files. A retry after a lost response can leave a second copy
 - Sheets: appends to `Sheet1!A:I`: date, particulars, type, classification, description, amount INR, amount USD, mode of transaction, Drive URL
 - Scopes: `drive.file` and `spreadsheets`
 - Rake tasks (`lib/tasks/google_oauth.rake`): `google:authorize`, `google:setup_sheet` (writes the header row), `google:test`

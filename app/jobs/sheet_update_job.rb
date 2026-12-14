@@ -18,19 +18,24 @@ class SheetUpdateJob < ApplicationJob
       return
     end
 
-    # Update status to processing
-    invoice.update!(sheet_update_status: "processing")
+    # The row lock stops two jobs for one invoice (a double-clicked Save) both adding a row.
+    # with_lock reloads the invoice, so the second job sees the first one's result.
+    invoice.with_lock do
+      next if invoice.sheet_update_completed?
 
-    # Append to Google Sheet
-    row_number, sheet_url = append_to_google_sheet(invoice)
+      # Append to Google Sheet
+      row_number, sheet_url = append_to_google_sheet(invoice)
 
-    # Mark sheet update complete (this is the final step!)
-    invoice.mark_sheet_update_complete!(row_number, sheet_url)
+      # Mark sheet update complete (this is the final step!)
+      invoice.mark_sheet_update_complete!(row_number, sheet_url)
 
-    Rails.logger.info "✅ Invoice ##{invoice.id} fully processed!"
+      Rails.logger.info "✅ Invoice ##{invoice.id} fully processed!"
+    end
 
   rescue StandardError => e
-    invoice.mark_step_failed!("sheet_update", e.message)
+    invoice.reload.with_lock do
+      invoice.mark_step_failed!("sheet_update", e.message) unless invoice.sheet_update_completed?
+    end
     raise # Re-raise to trigger retry
   end
 

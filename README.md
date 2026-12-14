@@ -1,6 +1,6 @@
 # Invoice Manager
 
-A Rails app for invoices and receipts. Upload an image, review the data Claude reads from it, then save: the image goes to Google Drive and a row is added to a Google Sheet.
+A Rails app for invoices and receipts. Upload an image: it is saved to Google Drive straight away, then Claude reads it. Review the data, then save to add a row to a Google Sheet. The image stays in Drive even if reading fails or you never save.
 
 ## Local setup (macOS)
 
