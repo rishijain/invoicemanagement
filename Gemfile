@@ -29,7 +29,7 @@ gem "google-apis-sheets_v4"
 gem "googleauth"
 
 # Image processing for format conversion (HEIC to JPEG)
-gem "image_processing", "~> 1.2"
+gem "image_processing", "~> 2.0.3"
 gem "mini_magick"
 
 # Reduces boot times through caching; required in config/boot.rb

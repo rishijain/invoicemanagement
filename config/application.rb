@@ -28,6 +28,10 @@ module Invoicemanager
     # Common ones are `templates`, `generators`, or `middleware`, for example.
     config.autoload_lib(ignore: %w[assets tasks])
 
+    # image_processing 2.x no longer pulls in ruby-vips. The app only uses MiniMagick,
+    # so tell Active Storage not to expect the vips variant processor.
+    config.active_storage.variant_processor = :mini_magick
+
     # Configuration for the application, engines, and railties goes here.
     #
     # These settings can be overridden in specific environments using the files
