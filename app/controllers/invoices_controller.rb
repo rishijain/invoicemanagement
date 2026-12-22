@@ -99,11 +99,10 @@ class InvoicesController < ApplicationController
   end
 
   def invoice_update_params
-    params.require(:invoice).permit(
+    permitted = params.require(:invoice).permit(
       extracted_data: [
         :date,
         :particulars,
-        :type,
         :classification,
         :description,
         :amount_inr,
@@ -111,5 +110,8 @@ class InvoicesController < ApplicationController
         :mode_of_transaction
       ]
     )
+    # Type isn't editable: every invoice is saved as a debit
+    permitted[:extracted_data] = permitted[:extracted_data].to_h.merge("type" => "debit")
+    permitted
   end
 end

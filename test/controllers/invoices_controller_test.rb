@@ -116,7 +116,7 @@ class InvoicesControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[value=?]", "Test Vendor"
   end
 
-  test "should select debit in the type dropdown" do
+  test "should not show a type field" do
     invoice = Invoice.create!(
       image: fixture_file_upload("test_invoice.png", "image/png"),
       drive_upload_status: "completed",
@@ -125,7 +125,7 @@ class InvoicesControllerTest < ActionDispatch::IntegrationTest
     )
 
     get invoice_url(invoice)
-    assert_select "select[name=?] option[selected][value=?]", "invoice[extracted_data][type]", "debit"
+    assert_select "[name=?]", "invoice[extracted_data][type]", 0
   end
 
   # Test PATCH #update
@@ -144,7 +144,7 @@ class InvoicesControllerTest < ActionDispatch::IntegrationTest
           extracted_data: {
             date: "2-Feb-2025",
             particulars: "Updated Vendor",
-            type: "Business Expense"
+            type: "Personal"
           }
         }
       }
@@ -152,6 +152,7 @@ class InvoicesControllerTest < ActionDispatch::IntegrationTest
 
     invoice.reload
     assert_equal "Updated Vendor", invoice.extracted_data["particulars"]
+    assert_equal "debit", invoice.extracted_data["type"]
     assert_equal "processing", invoice.status
     assert_redirected_to review_invoices_path
   end
