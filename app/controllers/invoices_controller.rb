@@ -1,6 +1,6 @@
 class InvoicesController < ApplicationController
   def index
-    invoices = Invoice.order(created_at: :desc).to_a
+    invoices = Invoice.with_attached_image.order(created_at: :desc).to_a
     @counts = invoices.map(&:progress).tally
     @total = invoices.size
     @filter = params[:progress].presence_in(Invoice::PROGRESS_LABELS.keys.map(&:to_s))&.to_sym

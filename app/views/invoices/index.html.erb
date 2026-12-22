@@ -18,6 +18,7 @@
     <thead>
       <tr>
         <th>ID</th>
+        <th>File name</th>
         <th>Uploaded on</th>
         <th>Invoice date</th>
         <th>Particulars</th>
@@ -31,6 +32,7 @@
         <% data = invoice.extracted_data || {} %>
         <tr id="<%= dom_id(invoice) %>">
           <td><%= invoice.id %></td>
+          <td><%= invoice.image.filename if invoice.image.attached? %></td>
           <td><%= invoice.created_at.strftime("%-d-%b-%Y") %></td>
           <td><%= data["date"] %></td>
           <td><%= data["particulars"] %></td>
