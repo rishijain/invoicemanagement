@@ -54,7 +54,7 @@ One `invoices` table (see `db/schema.rb`) with an attached `image`.
 - Results: `google_drive_url`, `google_drive_file_id`, `google_sheet_row_number`, `google_sheet_url`
 - `error_message`, `processed_at`
 
-`/invoices` lists all invoices, filterable by `Invoice#progress`. `Invoice.awaiting_review` is the review page's scope.
+`/invoices` lists all invoices, filterable by `Invoice#progress`. The `needs_review` filter shows editable fields in the table, with an **Approve** link per row that saves that row and returns to the same list. `Invoice.awaiting_review` is the review page's scope.
 
 Status helpers, `progress` and scopes are in `app/models/invoice.rb`.
 

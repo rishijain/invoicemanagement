@@ -35,7 +35,7 @@
     <div>
       <%= label_tag field_id.("mode_of_transaction"), "Mode of transaction" %><br>
       <%= select_tag field.("mode_of_transaction"),
-          options_for_select([ "rishi paid for it", "rupali paid for it", "paid via company account" ], data["mode_of_transaction"]),
+          options_for_select(InvoicesHelper::MODES_OF_TRANSACTION, data["mode_of_transaction"]),
           id: field_id.("mode_of_transaction"), style: field_style %>
     </div>
 

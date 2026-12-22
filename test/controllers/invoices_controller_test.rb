@@ -33,6 +33,31 @@ class InvoicesControllerTest < ActionDispatch::IntegrationTest
     assert_select "tbody tr", 1
   end
 
+  test "should show editable fields and approve on the needs review list" do
+    invoice = Invoice.create!(
+      image: fixture_file_upload("test_invoice.png", "image/png"),
+      drive_upload_status: "completed", parsing_status: "completed",
+      extracted_data: { "particulars" => "Test Vendor", "mode_of_transaction" => "rupali paid for it" }
+    )
+    form_id = ActionView::RecordIdentifier.dom_id(invoice, :approve)
+
+    get invoices_url(progress: "needs_review")
+    assert_select "th", { text: "Status", count: 0 }
+    assert_select "th", { text: "Uploaded on", count: 0 }
+    assert_select "input[form=?][value=?]", form_id, "Test Vendor"
+    assert_select "select[form=?] option[selected]", form_id, "rupali paid for it"
+    assert_select "form##{form_id}[action=?]", invoice_path(invoice, from: "needs_review")
+
+    assert_enqueued_with(job: SheetUpdateJob, args: [ invoice.id ]) do
+      patch invoice_url(invoice, from: "needs_review"), params: { invoice: { extracted_data: { particulars: "Fixed Vendor" } } }
+    end
+
+    assert_redirected_to invoices_path(progress: "needs_review")
+    assert_equal "Fixed Vendor", invoice.reload.extracted_data["particulars"]
+    follow_redirect!
+    assert_match "approved and queued", response.body
+  end
+
   # Test GET #new
   test "should get new invoice form" do
     get new_invoice_url

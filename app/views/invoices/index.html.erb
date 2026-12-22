@@ -2,6 +2,13 @@
 
 <p><%= link_to "Upload Invoices", new_invoice_path %> | <%= link_to "Review", review_invoices_path %></p>
 
+<% if notice %>
+  <div style="background-color: #d4edda; color: #155724; padding: 15px; margin-bottom: 20px; border-radius: 4px;"><%= notice %></div>
+<% end %>
+<% if alert %>
+  <div style="background-color: #f8d7da; color: #721c24; padding: 15px; margin-bottom: 20px; border-radius: 4px;"><%= alert %></div>
+<% end %>
+
 <p>
   <%= link_to "All (#{@total})", invoices_path, style: ("font-weight: bold;" unless @filter) %>
   <% Invoice::PROGRESS_LABELS.each do |key, label| %>
@@ -13,6 +20,8 @@
 
 <% if @invoices.empty? %>
   <p>No invoices to show.</p>
+<% elsif @filter == :needs_review %>
+  <%= render "review_table", invoices: @invoices %>
 <% else %>
   <table border="1" cellpadding="8" style="border-collapse: collapse; width: 100%; text-align: left;">
     <thead>

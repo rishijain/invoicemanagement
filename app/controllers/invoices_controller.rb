@@ -95,7 +95,11 @@ class InvoicesController < ApplicationController
   private
 
   def after_update_path
-    params[:from] == "review" ? review_invoices_path : invoice_path(@invoice)
+    case params[:from]
+    when "review" then review_invoices_path
+    when "needs_review" then invoices_path(progress: "needs_review")
+    else invoice_path(@invoice)
+    end
   end
 
   def invoice_update_params

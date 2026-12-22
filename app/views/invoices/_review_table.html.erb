@@ -1,0 +1,52 @@
+<%# Editable rows for invoices waiting for review. Locals: invoices %>
+<%# A form can't wrap table cells, so each input joins its row's form through the "form" attribute %>
+<% input_style = "width: 100%; padding: 4px; box-sizing: border-box;" %>
+
+<div style="overflow-x: auto;">
+  <table border="1" cellpadding="6" style="border-collapse: collapse; width: 100%; text-align: left;">
+    <thead>
+      <tr>
+        <th>ID</th>
+        <th>File name</th>
+        <th>Invoice date</th>
+        <th>Particulars</th>
+        <th>Classification</th>
+        <th>Amount (INR)</th>
+        <th>Amount (USD)</th>
+        <th>Mode of transaction</th>
+        <th>Description</th>
+        <th>Actions</th>
+      </tr>
+    </thead>
+    <tbody>
+      <% invoices.each do |invoice| %>
+        <% data = invoice.extracted_data || {} %>
+        <% form_id = dom_id(invoice, :approve) %>
+        <% field = ->(name) { "invoice[extracted_data][#{name}]" } %>
+        <% options = ->(name, label) { { id: dom_id(invoice, name), form: form_id, style: input_style, "aria-label": "#{label} for invoice #{invoice.id}" } } %>
+        <tr id="<%= dom_id(invoice) %>">
+          <td><%= invoice.id %></td>
+          <td><%= invoice.image.filename if invoice.image.attached? %></td>
+          <td><%= text_field_tag field.("date"), data["date"], options.("date", "Date").merge(size: 11) %></td>
+          <td><%= text_field_tag field.("particulars"), data["particulars"], options.("particulars", "Particulars") %></td>
+          <td><%= text_field_tag field.("classification"), data["classification"], options.("classification", "Classification").merge(size: 10) %></td>
+          <td><%= number_field_tag field.("amount_inr"), data["amount_inr"], options.("amount_inr", "Amount (INR)").merge(step: 0.01) %></td>
+          <td><%= number_field_tag field.("amount_usd"), data["amount_usd"], options.("amount_usd", "Amount (USD)").merge(step: 0.01) %></td>
+          <td>
+            <%= select_tag field.("mode_of_transaction"),
+                options_for_select(InvoicesHelper::MODES_OF_TRANSACTION, data["mode_of_transaction"]),
+                options.("mode_of_transaction", "Mode of transaction") %>
+          </td>
+          <td><%= text_field_tag field.("description"), data["description"], options.("description", "Description") %></td>
+          <td style="white-space: nowrap;">
+            <%= form_with url: invoice_path(invoice, from: "needs_review"), method: :patch, id: form_id, style: "display: inline;" do %>
+              <%= submit_tag "Approve", style: "background: none; border: none; padding: 0; font: inherit; color: #0000ee; text-decoration: underline; cursor: pointer;" %>
+            <% end %>
+            | <%= link_to "View", invoice_path(invoice) %>
+            | <%= link_to "Image ↗", (invoice.google_drive_url.presence || rails_blob_path(invoice.image)), target: "_blank", rel: "noopener" %>
+          </td>
+        </tr>
+      <% end %>
+    </tbody>
+  </table>
+</div>
