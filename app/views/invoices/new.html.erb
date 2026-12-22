@@ -1,26 +1,19 @@
-<h1>Upload Invoice or Receipt</h1>
+<h1>Upload Invoices or Receipts</h1>
 
-<p><%= link_to "View all invoices", invoices_path %></p>
+<p><%= link_to "Review invoices", review_invoices_path %> | <%= link_to "View all invoices", invoices_path %></p>
 
-<% if @invoice.errors.any? %>
-  <div style="color: red; margin-bottom: 20px;">
-    <h3><%= pluralize(@invoice.errors.count, "error") %> prevented this invoice from being saved:</h3>
-    <ul>
-      <% @invoice.errors.full_messages.each do |message| %>
-        <li><%= message %></li>
-      <% end %>
-    </ul>
-  </div>
+<% if alert %>
+  <div style="color: red; margin-bottom: 20px;"><%= alert %></div>
 <% end %>
 
-<%= form_with(model: @invoice, url: invoices_path, local: true) do |form| %>
+<p style="color: #666;">Choose as many images as you like. Each one is saved to Google Drive and then read, ready for you to review.</p>
+
+<%= form_with(model: @invoice, url: invoices_path, multipart: true, local: true) do |form| %>
   <div style="margin-bottom: 20px;">
-    <%= form.label :image, "Select Invoice/Receipt Image:" %>
-    <br>
-    <%= form.file_field :image, accept: 'image/*', required: true, style: "margin-top: 10px;" %>
+    <%= file_field_tag "images[]", multiple: true, accept: "image/*", required: true, style: "margin-top: 10px;" %>
   </div>
 
   <div>
-    <%= form.submit "Upload Invoice", style: "padding: 10px 20px; font-size: 16px; cursor: pointer;" %>
+    <%= form.submit "Upload Invoices", style: "padding: 10px 20px; font-size: 16px; cursor: pointer;" %>
   </div>
 <% end %>

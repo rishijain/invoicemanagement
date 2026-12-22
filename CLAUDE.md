@@ -6,8 +6,8 @@ A Rails app that reads invoice and receipt images with Claude, lets the user che
 
 ## Important notes
 
-- **Parsing is synchronous.** `InvoiceParser` runs inside the controller. There is no parsing job.
-- **The user reviews data before upload.** Background jobs run only after **Save & Upload**.
+- **Uploads are bulk and asynchronous.** The upload form takes many images. Each image becomes an invoice with its own background jobs, so nothing is parsed inside the controller.
+- **The image goes to Drive first, then Claude reads it.** The user reviews the data (with a link to the Drive image) before anything is written to the sheet.
 - **Google uses OAuth** with a refresh token, not a service account.
 - **All secrets come from environment variables (`.env`).** Rails encrypted credentials are not used. Never read, print or commit real values.
 - **The server shares the local `.env`**, including the Drive folder and sheet. Test uploads add real rows.
@@ -15,13 +15,14 @@ A Rails app that reads invoice and receipt images with Claude, lets the user che
 
 ## Pipeline
 
-1. `InvoicesController#create` saves the invoice and image, then runs `InvoiceParser#parse`. On failure it saves `error_message` and redirects to the upload form.
-2. The show page displays an editable form. The invoice stays `status: pending` until it is saved.
-3. `InvoicesController#update` saves the edits and enqueues `DriveUploadJob`.
-4. `DriveUploadJob` uploads the image, then enqueues `SheetUpdateJob`.
-5. `SheetUpdateJob` appends the row and marks the invoice completed.
+1. `InvoicesController#create` saves one invoice per image and enqueues one `DriveUploadJob` each, then redirects to the review page.
+2. `DriveUploadJob` uploads the image to Drive, saves the link, then enqueues `InvoiceParseJob`.
+3. `InvoiceParseJob` runs `InvoiceParser#parse` and saves `extracted_data`. The invoice stays `status: pending` (progress `needs_review`).
+4. `/invoices/review` lists every invoice waiting for review: editable fields and an "Open image" link (Drive, new tab). Invoices still being prepared are counted, and failed ones have a **Try again** button (`InvoicesController#retry`).
+5. **Approve & upload** (`InvoicesController#update`) saves the edits, sets `status: processing` and enqueues `SheetUpdateJob`. An invoice that isn't `pending` can't be approved again.
+6. `SheetUpdateJob` appends the row and marks the invoice completed.
 
-`DriveUploadJob` skips invoices whose parsing isn't complete. Both jobs skip work already marked complete, and use `retry_on StandardError` with 3 attempts.
+All three jobs skip work already marked complete, and use `retry_on StandardError` with 3 attempts. Invoices read and awaiting review under the older flow (parsed, not yet in Drive) still work: approving them runs `DriveUploadJob`, which then goes on to the sheet.
 
 ## Parsing and business rules
 
@@ -53,13 +54,13 @@ One `invoices` table (see `db/schema.rb`) with an attached `image`.
 - Results: `google_drive_url`, `google_drive_file_id`, `google_sheet_row_number`, `google_sheet_url`
 - `error_message`, `processed_at`
 
-`/invoices` lists all invoices, filterable by `Invoice#progress`.
+`/invoices` lists all invoices, filterable by `Invoice#progress`. `Invoice.awaiting_review` is the review page's scope.
 
 Status helpers, `progress` and scopes are in `app/models/invoice.rb`.
 
 ## Google APIs
 
-- Drive: uploads to `GOOGLE_DRIVE_FOLDER_ID`, named `<date> - <vendor> - Invoice <id>.jpg` (always `.jpg`, whatever the image type)
+- Drive: uploads to `GOOGLE_DRIVE_FOLDER_ID`, named `Invoice <id> - <original filename>` (the invoice isn't read yet at upload time)
 - Sheets: appends to `Sheet1!A:I`: date, particulars, type, classification, description, amount INR, amount USD, mode of transaction, Drive URL
 - Scopes: `drive.file` and `spreadsheets`
 - Rake tasks (`lib/tasks/google_oauth.rake`): `google:authorize`, `google:setup_sheet` (writes the header row), `google:test`
@@ -105,6 +106,7 @@ Production is an Ubuntu server (24.04 or 26.04) reached by IP address: Nginx (HT
 | `script/setup_server` | Server | Installs and configures everything. Safe to run again |
 | `deploy.sh` | Server | Pulls `main`, installs gems, runs `db:prepare`, restarts `puma` and `solid-queue`, checks them |
 
+- Nginx allows request bodies up to 200 MB (`client_max_body_size`), for bulk uploads. Re-run `setup_server` on an existing server to apply it.
 - The Mac scripts use SSH password login and must work with macOS Bash 3.2.
 - Updating settings replaces the server's `.env` with the local one, keeping the server's `SECRET_KEY_BASE` and saving `.env.backup`.
 - The HTTPS certificate is a Let's Encrypt IP certificate, lasting about 6 days and renewed by Certbot's timer.
@@ -118,7 +120,7 @@ On the server, logs are in the system journal: `sudo journalctl -u puma` and `su
 
 | Problem | What to check |
 |---|---|
-| Invoice isn't reaching Drive or the sheet | `bin/jobs` (or the `solid-queue` service) is running; then failed jobs, below |
+| Invoice isn't reaching Drive, being read, or reaching the sheet | `bin/jobs` (or the `solid-queue` service) is running; then failed jobs, below |
 | HEIC conversion fails locally | `magick -list format \| grep HEIC`; if missing, `brew reinstall imagemagick` |
 | Anthropic API error | 401: the key. 400: may be account credit or the image. 404: the model name or access |
 | `invalid_grant` | Run `bin/rails google:authorize`, then for production `./script/remote_deploy` → "Update settings" |

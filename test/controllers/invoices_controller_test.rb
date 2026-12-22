@@ -40,36 +40,70 @@ class InvoicesControllerTest < ActionDispatch::IntegrationTest
     assert_select "form[action=?]", invoices_path
   end
 
-  # Test POST #create with valid parameters
-  test "should create invoice with valid image and parse immediately" do
-    file = fixture_file_upload("test_invoice.png", "image/png")
+  # Test POST #create with several images
+  test "should create one invoice and one Drive upload job per image" do
+    files = [ fixture_file_upload("test_invoice.png", "image/png"), fixture_file_upload("test_invoice.png", "image/png") ]
 
-    assert_difference("Invoice.count", 1) do
-      post invoices_url, params: { invoice: { image: file } }
+    assert_difference("Invoice.count", 2) do
+      assert_enqueued_jobs 2, only: DriveUploadJob do
+        post invoices_url, params: { images: files }
+      end
     end
 
-    invoice = Invoice.last
-    assert invoice.image.attached?, "Image should be attached"
-    assert_equal "pending", invoice.status
-    assert_equal "completed", invoice.parsing_status
-    assert_not_empty invoice.extracted_data
-    assert_redirected_to invoice_path(invoice)
+    assert_no_enqueued_jobs only: InvoiceParseJob
+    assert Invoice.last.image.attached?
+    assert_equal "pending", Invoice.last.drive_upload_status
+    assert_redirected_to review_invoices_path
   end
 
-  # Test POST #create with invalid parameters
-  test "should not create invoice without image" do
+  test "should not create invoices without images" do
     assert_no_difference("Invoice.count") do
-      post invoices_url, params: { invoice: { image: nil } }
+      post invoices_url
     end
 
-    assert_response :unprocessable_entity
+    assert_redirected_to new_invoice_path
+  end
+
+  # Test GET #review
+  test "should show invoices awaiting review with a link to the image" do
+    ready = Invoice.create!(
+      image: fixture_file_upload("test_invoice.png", "image/png"),
+      drive_upload_status: "completed", parsing_status: "completed",
+      google_drive_url: "https://drive.google.com/file/d/abc/view",
+      extracted_data: { "particulars" => "Test Vendor" }
+    )
+    Invoice.create!(image: fixture_file_upload("test_invoice.png", "image/png"), drive_upload_status: "completed")
+    failed = Invoice.create!(image: fixture_file_upload("test_invoice.png", "image/png"), drive_upload_status: "failed", status: "failed", error_message: "boom")
+
+    get review_invoices_url
+    assert_response :success
+    assert_select "section##{ActionView::RecordIdentifier.dom_id(ready)}" do
+      assert_select "input[value=?]", "Test Vendor"
+      assert_select "a[href=?][target=_blank]", "https://drive.google.com/file/d/abc/view"
+    end
+    assert_select "section", 1
+    assert_match "1 more invoice still being saved", response.body
+    assert_match "boom", response.body
+    assert_select "form[action=?]", retry_invoice_path(failed)
+  end
+
+  test "should retry a failed step" do
+    invoice = Invoice.create!(image: fixture_file_upload("test_invoice.png", "image/png"), drive_upload_status: "failed", status: "failed", error_message: "boom")
+
+    assert_enqueued_with(job: DriveUploadJob, args: [ invoice.id ]) do
+      post retry_invoice_url(invoice)
+    end
+
+    invoice.reload
+    assert_equal "pending", invoice.drive_upload_status
+    assert_nil invoice.error_message
   end
 
   # Test GET #show
   test "should show invoice with extracted data" do
     invoice = Invoice.create!(
       image: fixture_file_upload("test_invoice.png", "image/png"),
-      status: "processing",
+      drive_upload_status: "completed",
       parsing_status: "completed",
       extracted_data: {
         "date" => "1-Jan-2025",
@@ -85,6 +119,7 @@ class InvoicesControllerTest < ActionDispatch::IntegrationTest
   test "should select debit in the type dropdown" do
     invoice = Invoice.create!(
       image: fixture_file_upload("test_invoice.png", "image/png"),
+      drive_upload_status: "completed",
       parsing_status: "completed",
       extracted_data: { "type" => "debit" }
     )
@@ -94,16 +129,17 @@ class InvoicesControllerTest < ActionDispatch::IntegrationTest
   end
 
   # Test PATCH #update
-  test "should update invoice and enqueue background jobs" do
+  test "should approve invoice and enqueue the sheet update" do
     invoice = Invoice.create!(
       image: fixture_file_upload("test_invoice.png", "image/png"),
-      status: "processing",
+      status: "pending",
+      drive_upload_status: "completed",
       parsing_status: "completed",
       extracted_data: { "particulars" => "Old Vendor" }
     )
 
-    assert_enqueued_with(job: DriveUploadJob) do
-      patch invoice_url(invoice), params: {
+    assert_enqueued_with(job: SheetUpdateJob, args: [ invoice.id ]) do
+      patch invoice_url(invoice, from: "review"), params: {
         invoice: {
           extracted_data: {
             date: "2-Feb-2025",
@@ -116,7 +152,19 @@ class InvoicesControllerTest < ActionDispatch::IntegrationTest
 
     invoice.reload
     assert_equal "Updated Vendor", invoice.extracted_data["particulars"]
-    assert_redirected_to invoice_path(invoice)
+    assert_equal "processing", invoice.status
+    assert_redirected_to review_invoices_path
+  end
+
+  test "should not approve an invoice twice" do
+    invoice = Invoice.create!(
+      image: fixture_file_upload("test_invoice.png", "image/png"),
+      status: "processing", drive_upload_status: "completed", parsing_status: "completed"
+    )
+
+    assert_no_enqueued_jobs do
+      patch invoice_url(invoice), params: { invoice: { extracted_data: { particulars: "X" } } }
+    end
   end
 
   # Test GET #thank_you (legacy page)

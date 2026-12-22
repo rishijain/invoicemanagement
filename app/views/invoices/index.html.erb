@@ -1,6 +1,6 @@
 <h1>Invoices</h1>
 
-<p><%= link_to "Upload an Invoice", new_invoice_path %></p>
+<p><%= link_to "Upload Invoices", new_invoice_path %> | <%= link_to "Review", review_invoices_path %></p>
 
 <p>
   <%= link_to "All (#{@total})", invoices_path, style: ("font-weight: bold;" unless @filter) %>
@@ -45,7 +45,10 @@
             <% end %>
           </td>
           <td>
-            <% if invoice.parsing_completed? %><%= link_to "View", invoice_path(invoice) %><% end %>
+            <%= link_to "View", invoice_path(invoice) %>
+            <% if invoice.progress.in?(Invoice::FAILED_BEFORE_REVIEW + [ :sheet_failed ]) %>
+              <%= button_to "Try again", retry_invoice_path(invoice, from: "index"), method: :post, form: { style: "display: inline;" } %>
+            <% end %>
             <% if invoice.google_drive_url.present? %><%= link_to "Drive", invoice.google_drive_url, target: "_blank", rel: "noopener" %><% end %>
             <% if invoice.google_sheet_url.present? %><%= link_to "Sheet", invoice.google_sheet_url, target: "_blank", rel: "noopener" %><% end %>
           </td>

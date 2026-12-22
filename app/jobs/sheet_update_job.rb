@@ -19,7 +19,7 @@ class SheetUpdateJob < ApplicationJob
     end
 
     # Update status to processing
-    invoice.update!(sheet_update_status: "processing")
+    invoice.update!(sheet_update_status: "processing", status: "processing")
 
     # Append to Google Sheet
     row_number, sheet_url = append_to_google_sheet(invoice)

@@ -1,0 +1,58 @@
+<%# Editable invoice data. Locals: invoice, from ("review" or nil) %>
+<% data = invoice.extracted_data || {} %>
+<% field_style = "width: 100%; padding: 8px; margin-top: 5px; font-size: 14px; box-sizing: border-box;" %>
+<% field = ->(name) { "invoice[extracted_data][#{name}]" } %>
+<% field_id = ->(name) { "#{dom_id(invoice)}_#{name}" } %>
+
+<%= form_with(model: invoice, url: invoice_path(invoice, from: from), method: :patch, local: true) do |form| %>
+  <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px 16px;">
+    <div>
+      <%= label_tag field_id.("date"), "Date" %><br>
+      <%= text_field_tag field.("date"), data["date"], id: field_id.("date"), style: field_style %>
+      <small style="color: #666;">e.g. 1-Apr-2025</small>
+    </div>
+
+    <div>
+      <%= label_tag field_id.("particulars"), "Particulars (vendor)" %><br>
+      <%= text_field_tag field.("particulars"), data["particulars"], id: field_id.("particulars"), style: field_style %>
+    </div>
+
+    <div>
+      <%= label_tag field_id.("type"), "Type" %><br>
+      <%= select_tag field.("type"),
+          options_for_select([ "debit", "Business Expense", "Personal", "Reimbursement", "Other" ], data["type"] || "debit"),
+          id: field_id.("type"), style: field_style %>
+    </div>
+
+    <div>
+      <%= label_tag field_id.("classification"), "Classification" %><br>
+      <%= text_field_tag field.("classification"), data["classification"], id: field_id.("classification"), style: field_style %>
+    </div>
+
+    <div>
+      <%= label_tag field_id.("amount_inr"), "Amount (INR)" %><br>
+      <%= number_field_tag field.("amount_inr"), data["amount_inr"], step: 0.01, id: field_id.("amount_inr"), style: field_style %>
+    </div>
+
+    <div>
+      <%= label_tag field_id.("amount_usd"), "Amount (USD)" %><br>
+      <%= number_field_tag field.("amount_usd"), data["amount_usd"], step: 0.01, id: field_id.("amount_usd"), style: field_style %>
+    </div>
+
+    <div>
+      <%= label_tag field_id.("mode_of_transaction"), "Mode of transaction" %><br>
+      <%= select_tag field.("mode_of_transaction"),
+          options_for_select([ "rishi paid for it", "rupali paid for it", "paid via company account" ], data["mode_of_transaction"]),
+          id: field_id.("mode_of_transaction"), style: field_style %>
+    </div>
+
+    <div>
+      <%= label_tag field_id.("description"), "Description" %><br>
+      <%= text_area_tag field.("description"), data["description"], id: field_id.("description"), style: "#{field_style} min-height: 38px;" %>
+    </div>
+  </div>
+
+  <div style="margin-top: 16px;">
+    <%= form.submit "Approve & upload to Google Sheet", style: "padding: 10px 20px; font-size: 15px; cursor: pointer; background-color: #28a745; color: white; border: none; border-radius: 4px;" %>
+  </div>
+<% end %>

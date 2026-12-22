@@ -12,12 +12,6 @@ class DriveUploadJob < ApplicationJob
     # Skip if already completed (idempotent)
     return if invoice.drive_upload_completed?
 
-    # Never upload an invoice that wasn't read successfully
-    unless invoice.parsing_completed?
-      Rails.logger.warn "⚠️ Parsing not complete for invoice ##{invoice.id}, skipping Drive upload"
-      return
-    end
-
     # Update status to processing
     invoice.update!(drive_upload_status: "processing")
 
@@ -27,8 +21,13 @@ class DriveUploadJob < ApplicationJob
     # Mark upload complete and save URL/file_id
     invoice.mark_drive_upload_complete!(drive_url, file_id)
 
-    # Enqueue next job in the chain
-    SheetUpdateJob.perform_later(invoice.id)
+    # Next in the chain: read the invoice. (An invoice that was already read and
+    # approved before its upload, from an earlier version of the app, goes to the sheet.)
+    if !invoice.parsing_completed?
+      InvoiceParseJob.perform_later(invoice.id)
+    elsif !invoice.status_pending?
+      SheetUpdateJob.perform_later(invoice.id)
+    end
 
   rescue StandardError => e
     invoice.mark_step_failed!("drive_upload", e.message)
@@ -46,11 +45,9 @@ class DriveUploadJob < ApplicationJob
 
     # Prepare file metadata
     folder_id = ENV.fetch("GOOGLE_DRIVE_FOLDER_ID")
-    vendor_name = invoice.extracted_data["particulars"] || "Unknown"
-    date = invoice.extracted_data["date"] || Time.current.strftime("%Y-%m-%d")
 
-    # Create filename: "YYYY-MM-DD - Vendor Name - Invoice ID.jpg"
-    filename = "#{date} - #{vendor_name} - Invoice #{invoice.id}.jpg"
+    # The invoice hasn't been read yet, so the name comes from the uploaded file
+    filename = "Invoice #{invoice.id} - #{invoice.image.filename}"
 
     file_metadata = {
       name: filename,

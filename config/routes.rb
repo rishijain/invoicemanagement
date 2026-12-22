@@ -1,7 +1,11 @@
 Rails.application.routes.draw do
   resources :invoices, only: [ :index, :new, :create, :show, :update ] do
     collection do
+      get :review
       get :thank_you
+    end
+    member do
+      post :retry
     end
   end
 

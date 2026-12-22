@@ -1,0 +1,45 @@
+<h1>Review Invoices</h1>
+
+<p>
+  <%= link_to "Upload more", new_invoice_path %> |
+  <%= link_to "View all invoices", invoices_path %> |
+  <%= link_to "Refresh", review_invoices_path %>
+</p>
+
+<% if notice %>
+  <div style="background-color: #d4edda; color: #155724; padding: 15px; margin-bottom: 20px; border-radius: 4px;"><%= notice %></div>
+<% end %>
+<% if alert %>
+  <div style="background-color: #f8d7da; color: #721c24; padding: 15px; margin-bottom: 20px; border-radius: 4px;"><%= alert %></div>
+<% end %>
+
+<% if @preparing > 0 %>
+  <p style="color: #666;"><%= pluralize(@preparing, "more invoice") %> still being saved to Drive and read. <%= link_to "Refresh", review_invoices_path %> to see them.</p>
+<% end %>
+
+<% if @failed.any? %>
+  <div style="margin-bottom: 20px; padding: 12px; border: 1px solid #f5c6cb; background-color: #fdf2f3; border-radius: 4px;">
+    <strong>Needs attention</strong>
+    <% @failed.each do |invoice| %>
+      <div style="margin-top: 8px;">
+        #<%= invoice.id %> (<%= invoice.image.filename %>): <%= Invoice::PROGRESS_LABELS[invoice.progress] %> &ndash;
+        <small title="<%= invoice.error_message %>"><%= truncate(invoice.error_message, length: 140) %></small>
+        <%= button_to "Try again", retry_invoice_path(invoice), method: :post, form: { style: "display: inline;" } %>
+      </div>
+    <% end %>
+  </div>
+<% end %>
+
+<% if @invoices.empty? %>
+  <p>Nothing is waiting for review.</p>
+<% end %>
+
+<% @invoices.each do |invoice| %>
+  <section id="<%= dom_id(invoice) %>" style="border: 1px solid #ccc; border-radius: 6px; padding: 16px; margin-bottom: 20px;">
+    <h2 style="margin-top: 0; font-size: 18px;">
+      #<%= invoice.id %> &ndash; <%= invoice.image.filename %>
+      <%= link_to "Open image ↗", (invoice.google_drive_url.presence || rails_blob_path(invoice.image)), target: "_blank", rel: "noopener", style: "font-size: 14px; margin-left: 12px;" %>
+    </h2>
+    <%= render "form", invoice: invoice, from: "review" %>
+  </section>
+<% end %>
